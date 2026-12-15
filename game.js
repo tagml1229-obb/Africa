@@ -275,12 +275,18 @@ function renderMap() {
       if (curReg && p.region === curReg && (!q || q.region !== curReg)) focus += seg(p, sd, 0, 'stroke="#ffd23f" stroke-width="3.2" stroke-linecap="round"');
     });
   }
+  // 철도: 칸 중심끼리 잇는 노선
+  let ties = '', lines = '';
   for (const [a, b, rail] of MAP.edges) {
     if (!rail) continue;
-    const pa = P[a], pb = P[b], dx = pb.x - pa.x, dy = pb.y - pa.y;
-    const x1 = pa.x + dx * 0.3, y1 = pa.y + dy * 0.3, x2 = pa.x + dx * 0.7, y2 = pa.y + dy * 0.7;
-    rails += `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#3b2a19" stroke-opacity=".55" stroke-width="3.4" stroke-dasharray="1 3"/><line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#3b2a19" stroke-opacity=".7" stroke-width="1"/>`;
+    const pa = P[a], pb = P[b];
+    ties += `M${pa.x},${pa.y}L${pb.x},${pb.y}`;
   }
+  rails = `<path d="${ties}" stroke="#fffaf0" stroke-opacity=".75" stroke-width="7" stroke-linecap="round" fill="none" pointer-events="none"/>
+    <path d="${ties}" stroke="#3b2a19" stroke-width="5" stroke-dasharray="1.2 3.2" fill="none" pointer-events="none"/>
+    <path d="${ties}" stroke="#3b2a19" stroke-width="1.6" stroke-linecap="round" fill="none" pointer-events="none"/>`;
+  for (const p of S.provs) if (RAIL[p.id].length) lines += `<circle cx="${p.x}" cy="${p.y}" r="2.6" fill="#3b2a19" pointer-events="none"/>`;
+  rails += lines;
   // 영토 이름 (3칸 이상 덩어리)
   for (const t of territories()) {
     if (t.ids.length < 3) continue;
@@ -1026,7 +1032,7 @@ function showRules() {
     <li>통행권은 해당 프로빈스의 철도 통과와 항구 사용을 함께 허락합니다. 출발 산지도 통과 대상입니다.</li>
     <li>동점 처리는 기획서대로 미정이며 공동 승리로 표시합니다.</li></ul>
     <h3>지도 읽기</h3>
-    <p>실제 아프리카 해안선 위의 육각형 하나가 프로빈스(110곳)입니다. 굵은 선이 구획 경계, 칸 사이를 잇는 짧은 궤도 표시가 철도(사막끼리는 철도 없음), 닻 표시가 항구입니다. 칸 안 숫자는 회담당 생산량(목=목재, 고=고무, 보=보석)이고, 소유국은 칸 테두리 색과 위쪽 글자로 표시됩니다. 보관 한도와 철도 연결은 칸을 누르면 아래 정보창에 나옵니다.</p>
+    <p>실제 아프리카 해안선 위의 육각형 하나가 프로빈스(110곳)입니다. 굵은 선이 구획 경계, 칸 중심을 잇는 궤도선이 철도(실제 식민지 시대 간선을 본뜬 노선만 있음. 철도가 닿지 않은 내륙 산지는 항구가 아니면 수출할 수 없음), 닻 표시가 항구입니다. 칸 안 숫자는 회담당 생산량(목=목재, 고=고무, 보=보석)이고, 소유국은 칸 테두리 색과 위쪽 글자로 표시됩니다. 보관 한도와 철도 연결은 칸을 누르면 아래 정보창에 나옵니다.</p>
     <div class="btnrow"><button type="button" class="primary" id="rclose">닫기</button></div></div>`);
   $('#rclose').onclick = closeModal;
 }

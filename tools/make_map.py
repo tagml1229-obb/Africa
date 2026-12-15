@@ -185,13 +185,61 @@ for k in keys:
     provs.append({'id': 'p%d' % idx[k], 'name': name, 'region': reg, 'x': round(cx, 1), 'y': round(cy, 1),
                   'prod': prod, 'port': bool(port and coastal), 'desert': bool(desert), 'coastal': coastal})
 
+# 철도: 실제 노선을 본뜬 간선만 놓는다. 지명 경유지 사이를 최단 경로로 잇고(사막은 비싸게), 이미 놓인 선로는 싸게 재사용
+RAIL_LINES = [
+    ['모가도르', '중부 아틀라스', '오랑', '알제', '튀니스'], ['탕헤르', '중부 아틀라스'],
+    ['알렉산드리아', '룩소르', '아스완', '하르툼', '수드'], ['수아킨', '하르툼', '코르도판', '다르푸르'],
+    ['다카르', '바마코', '니아메'], ['생루이', '다카르'], ['황금 해안', '모시'], ['상아 해안', '바마코'],
+    ['라고스', '카노', '소코토'], ['니제르 삼각주', '아다마와'],
+    ['두알라', '아다마와', '차드 호수'], ['콩고 하구', '콰일루', '카사이', '카탕가'], ['콩고 하구', '상가', '콩고 분지', '적도 삼림', '우엘레'],
+    ['지부티', '아비시니아 고원'], ['마사와', '아비시니아 고원'],
+    ['잔지바르', '탕가니카'], ['잔지바르', '케냐 고원', '우간다', '이투리'],
+    ['케이프', '그리콸란드', '오렌지 자유국', '트란스발', '마타벨레', '잠베지', '카탄가 남부', '카탕가'],
+    ['로렌수마르케스', '트란스발'], ['소팔라', '마쇼날란드', '마타벨레'], ['벵겔라', '비에 고원', '카탄가 남부'],
+    ['포트엘리자베스', '오렌지 자유국'], ['트란스케이', '트란스발'], ['모잠비크', '니아살란드'],
+    ['루안다', '콰일루'], ['타나나리브', '툴레아르'],
+]
+import heapq
+byname = {}
+for k in keys:
+    byname.setdefault(assign[k][0], k)
+railset = set()
+def route(a, b):
+    dist, prev, pq = {a: 0}, {}, [(0, a)]
+    while pq:
+        d, k = heapq.heappop(pq)
+        if k == b: break
+        if d > dist[k]: continue
+        for n in nbrs(*k):
+            if n not in cells: continue
+            e = tuple(sorted((idx[k], idx[n])))
+            c = 0.35 if e in railset else (5 if provs[idx[n]]['desert'] else 1)
+            if d + c < dist.get(n, 1e9):
+                dist[n] = d + c; prev[n] = k; heapq.heappush(pq, (d + c, n))
+    path, k = [b], b
+    while k != a:
+        k = prev[k]; path.append(k)
+    return path
+missing = set()
+for line in RAIL_LINES:
+    pts_ = [byname.get(n) for n in line]
+    for n, k in zip(line, pts_):
+        if k is None: missing.add(n)
+    pts_ = [k for k in pts_ if k is not None]
+    for a, b in zip(pts_, pts_[1:]):
+        path = route(a, b)
+        for x, y in zip(path, path[1:]):
+            railset.add(tuple(sorted((idx[x], idx[y]))))
+print('rail waypoints missing', missing)
+
 edges = []
 for k in keys:
     for n in nbrs(*k):
         if n in cells and idx[n] > idx[k]:
-            a, b = provs[idx[k]], provs[idx[n]]
-            rail = not (a['desert'] and b['desert'])
-            edges.append([a['id'], b['id'], 1 if rail else 0])
+            edges.append([provs[idx[k]]['id'], provs[idx[n]]['id'], 1 if (idx[k], idx[n]) in railset else 0])
+onrail = {e for ed in railset for e in ed}
+print('rails', len(railset), 'of', len(edges), '· provinces on rail', len(onrail))
+print('productive off-rail non-port', [p['name'] for i, p in enumerate(provs) if i not in onrail and p['prod'] and not p['port']])
 
 from collections import Counter
 print('provinces', len(provs), Counter(p['region'] for p in provs))
