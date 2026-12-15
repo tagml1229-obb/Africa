@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아프리카 회담 테스트판</title>
+<meta name="claude:search" content="3~4인 경제 협상 보드게임 '아프리카 회담'의 1인 테스트 플레이 버전. 플레이어는 한 국가를 맡아 AI 국가들과 프로빈스 경매, 기술 업그레이드, 철도·항구 통행권 거래, 운송과 판매를 6회담 동안 진행한다. 바다 위에 구획별로 색칠된 격자 지도와 국가별 장부, 거래창이 있다. 경매·협상형 전략 보드게임, 철도 경제 게임과 비슷하다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">
+    <h1>아프리카 회담</h1>
+    <span class="sub">1인 테스트판 · 나머지 국가는 AI</span>
+  </div>
+  <div id="status" class="status">국가를 고르고 게임을 시작하세요</div>
+  <nav class="tools">
+    <button id="btnTrade" type="button">거래</button>
+    <button id="btnStats" type="button">기록</button>
+    <button id="btnRules" type="button">규칙</button>
+    <button id="btnNew" type="button">새 게임</button>
+  </nav>
+</header>
+
+<main id="app">
+  <section class="mapcol">
+    <div class="regionbar" id="regionbar"></div>
+    <div class="mapwrap"><svg id="map" role="img" aria-label="아프리카 회담 지도"></svg></div>
+    <div id="info" class="info"><p class="muted">지도에서 프로빈스를 누르면 생산량·재고·수출 경로를 볼 수 있습니다.</p></div>
+  </section>
+  <section class="side">
+    <div id="action" class="action"></div>
+    <div id="ledger" class="ledger"></div>
+    <div class="logbox">
+      <h2>회담 기록</h2>
+      <ol id="log"></ol>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
