@@ -171,13 +171,18 @@ const resChips = (o, zero) => RES.filter(r => zero || o[r] > 0).map(r => `<span 
 
 function render() {
   if (!S) return;
-  renderStatus(); renderRegionBar(); renderInfo(); renderMap(); renderLedger();
+  renderStatus(); renderSteps(); renderRegionBar(); renderInfo(); renderMap(); renderLedger();
 }
 function renderStatus() {
   const ph = { auction: '프로빈스 경매', tech: '기술 업그레이드', negotiate: '협상', produce: '자원 생산', transport: '의무 운송', sale: '판매와 기본 수입', end: '게임 종료' }[S.phase];
   const cur = S.round ? REG[S.order[S.round - 1]].name : '';
   const nxt = S.order[S.round] ? REG[S.order[S.round]].name : '없음';
   $('#status').textContent = S.phase === 'end' ? '게임 종료' : `제${S.round}회담 · ${cur} · ${ph} · 다음 예고: ${nxt}`;
+}
+const STEPS = [['auction', '경매'], ['tech', '기술'], ['negotiate', '협상'], ['produce', '생산'], ['transport', '운송'], ['sale', '판매']];
+function renderSteps() {
+  const i = PH_ORDER.indexOf(S.phase);
+  $('#steps').innerHTML = S.preview ? '' : STEPS.map(([k, l], j) => `<span class="${k === S.phase ? 'cur' : j < i ? 'done' : ''}">${l}</span>`).join('');
 }
 function renderRegionBar() {
   $('#regionbar').innerHTML = S.order.map((id, i) => {
@@ -186,64 +191,134 @@ function renderRegionBar() {
   }).join('');
 }
 
+/* ---------- 지도: 육각형 변, 영토, 확대 ---------- */
+const NFILL = { UK: '#f2a7ab', FR: '#aebff3', DE: '#bdbab4', PT: '#a3dbb5' };
+// 각 칸의 여섯 변과 그 너머 이웃 (꼭짓점 k는 60k-90도, 변 k는 꼭짓점 k와 k+1 사이)
+const SIDES = {};
+MAP.provs.forEach(p => {
+  const v = k => { const a = Math.PI / 180 * (60 * k - 90); return [p.x + HR * Math.cos(a), p.y + HR * Math.sin(a)]; };
+  SIDES[p.id] = [0, 1, 2, 3, 4, 5].map(k => ({ a: v(k), b: v(k + 1), nb: null }));
+});
+MAP.edges.forEach(([a, b]) => {
+  const pa = MAP.provs.find(p => p.id === a), pb = MAP.provs.find(p => p.id === b);
+  const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x) * 180 / Math.PI;
+  const k = ((Math.round((ang + 60) / 60) % 6) + 6) % 6;
+  SIDES[a][k].nb = b; SIDES[b][(k + 3) % 6].nb = a;
+});
+const seg = (p, s, inset, attrs) => {
+  const f = (HR - inset) / HR, x = q => r1(p.x + (q[0] - p.x) * f), y = q => r1(p.y + (q[1] - p.y) * f);
+  return `<line x1="${x(s.a)}" y1="${y(s.a)}" x2="${x(s.b)}" y2="${y(s.b)}" ${attrs}/>`;
+};
+let view = MAP.view.slice();
+function applyView() { $('#map').setAttribute('viewBox', view.map(r1).join(' ')); }
+function zoomAt(f, cx, cy) {
+  const [, , W0, H0] = MAP.view;
+  const w = Math.max(W0 / 5, Math.min(W0, view[2] * f)), h = w * H0 / W0;
+  if (cx === undefined) { cx = view[0] + view[2] / 2; cy = view[1] + view[3] / 2; }
+  const rx = (cx - view[0]) / view[2], ry = (cy - view[1]) / view[3];
+  view = [cx - rx * w, cy - ry * h, w, h]; clampView(); applyView();
+}
+function clampView() {
+  const [X, Y, W0, H0] = MAP.view;
+  view[0] = Math.max(X - view[2] * 0.2, Math.min(X + W0 - view[2] * 0.8, view[0]));
+  view[1] = Math.max(Y - view[3] * 0.2, Math.min(Y + H0 - view[3] * 0.8, view[1]));
+}
+function focusRegion(reg) {
+  const ps = S.provs.filter(p => p.region === reg);
+  const [, , W0, H0] = MAP.view;
+  const x0 = Math.min(...ps.map(p => p.x)) - HR * 2.2, x1 = Math.max(...ps.map(p => p.x)) + HR * 2.2;
+  const y0 = Math.min(...ps.map(p => p.y)) - HR * 2.2, y1 = Math.max(...ps.map(p => p.y)) + HR * 2.2;
+  let w = Math.max(x1 - x0, (y1 - y0) * W0 / H0, W0 / 2.6); w = Math.min(w, W0);
+  const h = w * H0 / W0;
+  view = [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h]; clampView(); applyView();
+}
+function svgPoint(e) {
+  const svg = $('#map'), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+// 같은 나라의 이웃 칸끼리 묶은 영토 덩어리
+function territories() {
+  const seen = new Set(), out = [];
+  for (const p of S.provs) {
+    if (!p.owner || seen.has(p.id)) continue;
+    const comp = [], st = [p.id]; seen.add(p.id);
+    while (st.length) { const q = st.pop(); comp.push(q); for (const nb of ADJ[q]) if (!seen.has(nb) && P[nb].owner === p.owner) { seen.add(nb); st.push(nb); } }
+    out.push({ owner: p.owner, ids: comp });
+  }
+  return out;
+}
+
 function renderMap() {
   const svg = $('#map');
+  applyView();
   const [vx, vy, vw, vh] = MAP.view;
-  svg.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
-  const curReg = S.round ? S.order[S.round - 1] : null;
+  const curReg = S.round && S.phase !== 'end' ? S.order[S.round - 1] : null;
   const A = S.auction;
-  let cells = '', marks = '', borders = '', rails = '', labels = '';
+  let cells = '', grid = '', regionL = '', terr = '', focus = '', rails = '', labels = '', names = '';
   for (const p of S.provs) {
     const dim = curReg && p.region !== curReg && !p.owner;
-    cells += `<polygon class="cell" data-id="${p.id}" points="${hexPts(p.x, p.y, HR + 0.6)}" fill="${REG[p.region].tint}" fill-opacity="${dim ? 0.55 : 1}"/>`;
-    if (p.owner) {
-      const c = N(p.owner).color;
-      marks += `<polygon points="${hexPts(p.x, p.y, HR - 3)}" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="3.5" pointer-events="none"/>`;
-    }
+    const fill = p.owner ? NFILL[p.owner] : REG[p.region].tint;
+    cells += `<polygon class="cell" data-id="${p.id}" points="${hexPts(p.x, p.y, HR + 0.7)}" fill="${fill}" fill-opacity="${dim ? 0.45 : 1}"/>`;
+    SIDES[p.id].forEach((sd, k) => {
+      const q = sd.nb ? P[sd.nb] : null;
+      if (q && k < 3) {
+        // 같은 나라 영토 안쪽에는 선을 긋지 않는다
+        if (p.owner && p.owner === q.owner) { if (p.region !== q.region) regionL += seg(p, sd, 0, 'stroke="#3d2f20" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 3"'); }
+        else if (p.owner && q.owner) grid += seg(p, sd, 0, 'stroke="#2b2118" stroke-width="1.6"');
+        else if (p.region !== q.region) regionL += seg(p, sd, 0, 'stroke="#3d2f20" stroke-width="1.8"');
+        else if (!p.owner && !q.owner) grid += seg(p, sd, 0, 'stroke="#3d2f20" stroke-opacity=".28" stroke-width=".8"');
+        else grid += seg(p, sd, 0, 'stroke="#3d2f20" stroke-opacity=".5" stroke-width="1"');
+      }
+      // 영토 테두리: 이웃이 다른 주인(또는 바다)일 때 안쪽으로 국가색 띠
+      if (p.owner && (!q || q.owner !== p.owner)) terr += seg(p, sd, 2.2, `stroke="${N(p.owner).color}" stroke-width="4" stroke-linecap="round"`);
+      // 현재 구획 윤곽
+      if (curReg && p.region === curReg && (!q || q.region !== curReg)) focus += seg(p, sd, 0, 'stroke="#ffd23f" stroke-width="3.2" stroke-linecap="round"');
+    });
   }
   for (const [a, b, rail] of MAP.edges) {
-    const pa = P[a], pb = P[b];
-    const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2, dx = pb.x - pa.x, dy = pb.y - pa.y, L = Math.hypot(dx, dy);
-    const ux = -dy / L * HR / 2, uy = dx / L * HR / 2;
-    if (pa.region !== pb.region) borders += `<line x1="${r1(mx - ux)}" y1="${r1(my - uy)}" x2="${r1(mx + ux)}" y2="${r1(my + uy)}" stroke="#3d2f20" stroke-width="2.6" stroke-linecap="round"/>`;
-    else borders += `<line x1="${r1(mx - ux)}" y1="${r1(my - uy)}" x2="${r1(mx + ux)}" y2="${r1(my + uy)}" stroke="#3d2f2040" stroke-width=".8"/>`;
-    if (rail) {
-      const x1 = pa.x + dx * 0.3, y1 = pa.y + dy * 0.3, x2 = pa.x + dx * 0.7, y2 = pa.y + dy * 0.7;
-      rails += `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#4a3622" stroke-width="5" stroke-dasharray="1.4 3"/><line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#4a3622" stroke-width="1.3"/>`;
-    }
+    if (!rail) continue;
+    const pa = P[a], pb = P[b], dx = pb.x - pa.x, dy = pb.y - pa.y;
+    const x1 = pa.x + dx * 0.3, y1 = pa.y + dy * 0.3, x2 = pa.x + dx * 0.7, y2 = pa.y + dy * 0.7;
+    rails += `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#3b2a19" stroke-opacity=".55" stroke-width="3.4" stroke-dasharray="1 3"/><line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#3b2a19" stroke-opacity=".7" stroke-width="1"/>`;
+  }
+  // 영토 이름 (3칸 이상 덩어리)
+  for (const t of territories()) {
+    if (t.ids.length < 3) continue;
+    const cx = sum(t.ids.map(i => P[i].x)) / t.ids.length, cy = sum(t.ids.map(i => P[i].y)) / t.ids.length;
+    const fs = Math.min(34, 9 + Math.sqrt(t.ids.length) * 5);
+    names += `<text x="${r1(cx)}" y="${r1(cy + fs * 0.35)}" text-anchor="middle" font-size="${r1(fs)}" font-weight="700" fill="${N(t.owner).color}" fill-opacity=".28" letter-spacing="2" pointer-events="none">${N(t.owner).name}</text>`;
   }
   let hl = '';
   if (S.highlight.length > 1) {
     const pts = S.highlight.map(id => `${P[id].x},${P[id].y}`).join(' ');
-    hl = `<polyline points="${pts}" fill="none" stroke="${S.hlColor || '#ffd23f'}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".85" pointer-events="none"/>`;
+    hl = `<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".9" pointer-events="none"/><polyline points="${pts}" fill="none" stroke="${S.hlColor || '#f0b400'}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
   }
   for (const p of S.provs) {
-    const t = (y, size, fill, body, w = 700) => `<text x="${p.x}" y="${r1(y)}" text-anchor="middle" font-size="${size}" font-weight="${w}" fill="${fill}" stroke="#fffaf0" stroke-width="2.4" paint-order="stroke">${body}</text>`;
-    labels += t(p.y - 3, 9, '#1d1a16', esc(p.name.length > 6 ? p.name.slice(0, 6) + '…' : p.name));
+    const t = (y, size, fill, body, w = 700) => `<text x="${p.x}" y="${r1(y)}" text-anchor="middle" font-size="${size}" font-weight="${w}" fill="${fill}" stroke="#fffaf3" stroke-width="2.6" paint-order="stroke" pointer-events="none">${body}</text>`;
+    labels += t(p.y - 2, 9.5, '#1d1a16', esc(p.name.length > 6 ? p.name.slice(0, 6) + '…' : p.name));
     const pr = RES.filter(r => p.prod[r] > 0);
-    labels += pr.length ? t(p.y + 9, 10, '#1d1a16', pr.map(r => `<tspan fill="${RCOL[r]}">${RS[r]}${p.prod[r]}</tspan>`).join(' ')) : t(p.y + 9, 8, '#6b604f', p.desert ? '사막' : '-', 500);
-    if (p.owner) labels += `<text x="${p.x}" y="${r1(p.y - 14)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff" stroke="${N(p.owner).color}" stroke-width="3" paint-order="stroke">${N(p.owner).short}</text>`;
-    if (p.port) labels += `<g transform="translate(${r1(p.x + 11)},${r1(p.y - 21)})" pointer-events="none"><circle r="6.5" fill="#123a52"/><path d="M0 -4v7.5M-2.6 -1.6h5.2M-3.4 1.4q3.4 4 6.8 0" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round"/></g>`;
+    labels += pr.length ? t(p.y + 10.5, 10.5, '#1d1a16', pr.map(r => `<tspan fill="${RCOL[r]}">${RS[r]}${p.prod[r]}</tspan>`).join(' ')) : (p.desert ? t(p.y + 10, 8, '#7a6c57', '사막', 500) : '');
+    if (p.port) labels += `<g transform="translate(${r1(p.x)},${r1(p.y - 17)})" pointer-events="none"><circle r="6.2" fill="#123a52" stroke="#fff" stroke-width="1"/><path d="M0 -3.6v7M-2.4 -1.4h4.8M-3.2 1.3q3.2 3.8 6.4 0" stroke="#fff" stroke-width="1.15" fill="none" stroke-linecap="round"/></g>`;
     const sp = S.stocks[p.id];
     if (sp) {
       const parts = [];
       for (const nid in sp) { const tt = sum(RES.map(r => sp[nid][r] ? sp[nid][r].old + sp[nid][r].nw : 0)); if (tt) parts.push(`${N(nid).short}${tt}`); }
-      if (parts.length) labels += t(p.y + 20, 8, '#8a1f10', '재고 ' + parts.join('·'));
+      if (parts.length) labels += `<g pointer-events="none"><rect x="${r1(p.x - 16)}" y="${r1(p.y + 15)}" width="32" height="10" rx="5" fill="#8a1f10"/><text x="${p.x}" y="${r1(p.y + 22.5)}" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fff">${parts.join('·')}</text></g>`;
     }
   }
   let auc = '';
   if (A) {
-    for (const id of A.bundle) { const p = P[id]; auc += `<polygon class="pulse" points="${hexPts(p.x, p.y, HR - 1.5)}" fill="none" stroke="#e2462f" stroke-width="4" pointer-events="none"/>`; }
+    for (const id of A.bundle) { const p = P[id]; auc += `<polygon class="pulse" points="${hexPts(p.x, p.y, HR - 1.8)}" fill="#e2462f" fill-opacity=".14" stroke="#e2462f" stroke-width="4" pointer-events="none"/>`; }
     for (const id of A.cands || []) { const p = P[id]; auc += `<polygon points="${hexPts(p.x, p.y, HR - 5)}" fill="none" stroke="#e2462f" stroke-width="2.4" stroke-dasharray="5 4" pointer-events="none"/>`; }
   }
   let sel = '';
-  if (S.sel) { const p = P[S.sel]; sel = `<polygon points="${hexPts(p.x, p.y, HR - 0.5)}" fill="none" stroke="#ffd23f" stroke-width="3.5" pointer-events="none"/>`; }
+  if (S.sel) { const p = P[S.sel]; sel = `<polygon points="${hexPts(p.x, p.y, HR - 1)}" fill="none" stroke="#111" stroke-width="5" pointer-events="none"/><polygon points="${hexPts(p.x, p.y, HR - 1)}" fill="none" stroke="#ffd23f" stroke-width="2.6" pointer-events="none"/>`; }
   svg.innerHTML = `<defs><clipPath id="land"><path d="${MAP.outline}"/></clipPath></defs>
-    <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#123a52"/>
-    <path d="${MAP.outline}" fill="#e9dcc0" stroke="#f1ead9" stroke-width="6" stroke-linejoin="round" opacity=".35"/>
-    <g clip-path="url(#land)">${cells}${marks}${borders}</g>
+    <rect x="${vx - vw}" y="${vy - vh}" width="${vw * 3}" height="${vh * 3}" fill="#123a52"/>
+    <path d="${MAP.outline}" fill="#d9ccb0" stroke="#2a5a75" stroke-width="10" stroke-linejoin="round"/>
+    <g clip-path="url(#land)">${cells}${grid}${regionL}${terr}${focus}</g>
     <path d="${MAP.outline}" fill="none" stroke="#f1ead9" stroke-width="1.6" stroke-linejoin="round" pointer-events="none"/>
-    ${rails}${hl}${labels}${auc}${sel}`;
+    ${names}${rails}${hl}${labels}${auc}${sel}`;
 }
 
 function renderLedger() {
@@ -252,11 +327,12 @@ function renderLedger() {
     const esc_ = S.auction && S.auction.high === n.id ? ` <span class="muted" style="font-size:13px">(입찰 묶임 ${S.auction.bid})</span>` : '';
     const rights = S.rights.filter(r => r.grantee === n.id && r.until >= S.round).map(r => `<span class="chip">${N(r.grantor).short}→${n.short} ${r.scope === 'all' ? '전역' : esc(P[r.scope].name)} ~${r.until}회담</span>`).join('');
     const tech = RES.filter(r => n.ext[r] || n.proc[r]).map(r => `<span class="chip">${RK[r]} 채취${n.ext[r]}·가공${n.proc[r]}</span>`).join('');
-    return `<div class="nation ${n.human ? 'me' : ''}" style="--c:${n.color}">
+    return `<div class="nation ${n.human ? 'me' : ''}" style="--c:${n.color};--f:${NFILL[n.id]}">
       <div class="nm"><span>${n.name}${n.human ? ' (나)' : ''}</span>${S.chair !== null && S.nations[S.chair] === n && S.phase === 'auction' ? '<span class="chip">의장</span>' : ''}</div>
       <div class="gold num">${n.gold}<span style="font-size:14px"> 골드</span>${esc_}</div>
       <div>창고 ${resChips(n.wh, true)}</div>
       <div class="muted">프로빈스 ${provs.length} · 항구 ${provs.filter(p => p.port).length}</div>
+      <div>회담당 생산 ${(() => { const o = { wood: 0, rubber: 0, gem: 0 }; provs.forEach(p => RES.forEach(r => o[r] += prodAmount(p, r))); return resChips(o, true); })()}</div>
       <div class="chips">${tech}${rights}</div>
     </div>`;
   }).join('');
@@ -264,7 +340,8 @@ function renderLedger() {
 
 function renderInfo() {
   const box = $('#info');
-  if (!S.sel) { box.innerHTML = '<p class="muted">지도에서 프로빈스를 누르면 생산량·재고·수출 경로를 볼 수 있습니다.</p>'; S.highlight = []; return; }
+  if (!S.sel) { box.hidden = true; box.innerHTML = ''; S.highlight = []; return; }
+  box.hidden = false;
   const p = P[S.sel];
   const sp = S.stocks[p.id] || {};
   const stocks = Object.keys(sp).map(nid => {
@@ -285,22 +362,55 @@ function renderInfo() {
     }
   }
   const opts = S.nations.map(n => `<option value="${n.id}" ${n.id === v.id ? 'selected' : ''}>${n.name}</option>`).join('');
-  box.innerHTML = `<h3>${esc(p.name)} <span class="muted" style="font-size:14px;font-weight:400">${REG[p.region].name}</span></h3>
+  box.innerHTML = `<button type="button" class="small close" id="infoX" aria-label="닫기">닫기</button><h3>${esc(p.name)} <span class="muted" style="font-size:14px;font-weight:400">${REG[p.region].name}</span></h3>
     <div class="row"><span>소유: <b>${nm(p.owner)}</b></span><span>생산: ${RES.filter(r => p.prod[r]).map(r => `<span class="r-${r}">${RK[r]} ${p.prod[r]}</span>`).join(' ') || '없음'}</span><span>자원별 보관 한도 ${p.cap}</span>${p.port ? '<span>항구 있음</span>' : ''}</div>
     <div>철도: ${RAIL[p.id].map(id => esc(P[id].name)).join(', ') || '없음'}</div>
     <div>산지 재고: ${stocks}</div>
     <div style="margin-top:6px">수출 경로 보기 국가 <select id="viewer">${opts}</select></div>
     <div>${route}</div>`;
   $('#viewer').onchange = e => { S.viewer = e.target.value; render(); };
+  $('#infoX').onclick = () => { S.sel = null; render(); };
 }
 
-$('#map').addEventListener('click', e => {
-  const id = e.target.dataset && e.target.dataset.id;
-  if (!id || !S) return;
-  if (S.pickHandler && S.pickHandler(id)) return;
-  S.sel = S.sel === id ? null : id;
-  render();
-});
+{
+  const svg = $('#map'), tip = $('#tip');
+  let drag = null, moved = false;
+  svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: view.slice() }; moved = false; });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    moved = true; tip.hidden = true;
+    const k = drag.v[2] / svg.clientWidth;
+    view = [drag.v[0] - dx * k, drag.v[1] - dy * k, drag.v[2], drag.v[3]]; clampView(); applyView();
+  });
+  window.addEventListener('pointerup', () => { drag = null; });
+  svg.addEventListener('wheel', e => { e.preventDefault(); const p = svgPoint(e); zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
+  svg.addEventListener('click', e => {
+    if (moved) { moved = false; return; }
+    const id = e.target.dataset && e.target.dataset.id;
+    if (!id || !S) return;
+    if (S.pickHandler && S.pickHandler(id)) return;
+    S.sel = S.sel === id ? null : id;
+    render();
+  });
+  svg.addEventListener('pointermove', e => {
+    const id = e.target.dataset && e.target.dataset.id;
+    if (!id || drag || !S) { tip.hidden = true; return; }
+    const p = P[id];
+    const prod = RES.filter(r => p.prod[r]).map(r => `<span class="r-${r}">${RK[r]} ${p.prod[r]}</span>`).join(' ') || (p.desert ? '사막' : '생산 없음');
+    tip.innerHTML = `<b>${esc(p.name)}</b> <span class="muted">${REG[p.region].name}</span><br>${p.owner ? `<span style="color:${N(p.owner).color};font-weight:700">${nm(p.owner)}</span>` : '미소유'} · ${prod}${p.port ? ' · 항구' : ''}`;
+    const box = $('.mapwrap').getBoundingClientRect();
+    tip.style.left = Math.min(e.clientX - box.left + 14, box.width - 200) + 'px';
+    tip.style.top = (e.clientY - box.top + 14) + 'px';
+    tip.hidden = false;
+  });
+  svg.addEventListener('pointerleave', () => { tip.hidden = true; });
+  $('#zin').onclick = () => zoomAt(1 / 1.35);
+  $('#zout').onclick = () => zoomAt(1.35);
+  $('#zall').onclick = () => { view = MAP.view.slice(); applyView(); };
+  $('#zreg').onclick = () => { if (S && S.round) focusRegion(S.order[Math.min(S.round, ROUNDS) - 1]); };
+}
 
 /* ================= 대기와 모달 ================= */
 function watch(msg, title = '프로빈스 경매') { setAction(`<h2>${title}</h2><p>${msg}</p><p class="muted">AI 차례입니다. 거래는 상단 [거래]에서 언제든 열 수 있습니다.</p>`); }
@@ -331,7 +441,7 @@ async function run(id) {
       S.nations.forEach(n => { stat.stuck[n.id] = 0; stat.discarded[n.id] = 0; stat.sold[n.id] = 0; });
       S.stats.push(stat);
       log(`제${S.round}회담 · ${REG[reg].name} (다음: ${S.order[S.round] ? REG[S.order[S.round]].name : '없음'})`, 'h');
-      S.phase = 'auction'; render();
+      S.phase = 'auction'; focusRegion(reg); render();
       await auctionPhase(stat, id);
       S.nations.forEach(n => { stat.goldAfter[n.id] = n.gold; });
       S.phase = 'tech'; render(); await techPhase(id);
