@@ -20,50 +20,8 @@ const REGIONS = [
   { id: 'S', name: '남아프리카', tint: '#d8bf9b' },
 ];
 const REG = Object.fromEntries(REGIONS.map(r => [r.id, r]));
-// id, 이름, 구획, 열, 행, 회담당 생산량, 항구
-const PROV_DEF = [
-  ['tan', '탕헤르', 'N', 1, 0, { wood: 1 }, 1],
-  ['alg', '알제', 'N', 2, 0, { wood: 1 }, 1],
-  ['tun', '튀니스', 'N', 3, 0, { gem: 1 }, 1],
-  ['tri', '트리폴리', 'N', 4, 0, {}, 1],
-  ['mog', '모가도르', 'N', 0, 1, { wood: 1 }, 1],
-  ['atl', '아틀라스', 'N', 1, 1, { wood: 2 }, 0],
-  ['sah', '북부 사하라', 'N', 2, 1, { gem: 1 }, 0],
-  ['ale', '알렉산드리아', 'L', 5, 0, {}, 1],
-  ['fez', '페잔', 'L', 3, 1, { gem: 1 }, 0],
-  ['lib', '리비아 사막', 'L', 4, 1, {}, 0],
-  ['nil', '상나일', 'L', 5, 1, { wood: 1 }, 1],
-  ['kha', '하르툼', 'L', 5, 2, { wood: 1, rubber: 1 }, 0],
-  ['dak', '다카르', 'W', 0, 2, { wood: 1 }, 1],
-  ['nig', '니제르 상류', 'W', 1, 2, { wood: 1, gem: 1 }, 0],
-  ['tim', '팀북투', 'W', 2, 2, {}, 0],
-  ['gol', '황금 해안', 'W', 0, 3, { gem: 1, wood: 1 }, 1],
-  ['del', '니제르 삼각주', 'W', 1, 3, { rubber: 2 }, 1],
-  ['cha', '차드 호수', 'Q', 3, 2, { wood: 1 }, 0],
-  ['dar', '다르푸르', 'Q', 4, 2, { gem: 1 }, 0],
-  ['cam', '카메룬', 'Q', 2, 3, { rubber: 2, wood: 1 }, 0],
-  ['con', '콩고 분지', 'Q', 3, 3, { rubber: 3 }, 0],
-  ['cmo', '콩고 하구', 'Q', 2, 4, { rubber: 1 }, 1],
-  ['kat', '카탕가', 'Q', 3, 4, { gem: 2 }, 0],
-  ['dji', '지부티', 'E', 6, 2, {}, 1],
-  ['lak', '대호수', 'E', 4, 3, { rubber: 1, wood: 1 }, 0],
-  ['ken', '케냐 고원', 'E', 5, 3, { wood: 2 }, 0],
-  ['mom', '몸바사', 'E', 6, 3, { wood: 1 }, 1],
-  ['tga', '탕가니카', 'E', 4, 4, { gem: 1, rubber: 1 }, 0],
-  ['zan', '잔지바르', 'E', 5, 4, { rubber: 1 }, 1],
-  ['moz', '모잠비크', 'E', 5, 5, { wood: 1 }, 1],
-  ['ben', '벵겔라', 'S', 3, 5, { wood: 1 }, 1],
-  ['zam', '잠베지', 'S', 4, 5, { wood: 1, gem: 1 }, 0],
-  ['kal', '칼라하리', 'S', 3, 6, {}, 0],
-  ['tra', '트란스발', 'S', 4, 6, { gem: 3 }, 0],
-  ['nat', '나탈', 'S', 5, 6, { wood: 1 }, 1],
-  ['cap', '케이프', 'S', 4, 7, { wood: 1 }, 1],
-];
-// 변은 공유하지만 철도가 없는 경계
-const NO_RAIL = ['sah|tim', 'lib|dar', 'fez|cha', 'sah|fez', 'tim|cha'];
-
 const DEFAULT_CFG = {
-  startGold: 20, income: 5,
+  startGold: 30, income: 5,
   price: { wood: 2, rubber: 3, gem: 5 },
   procCost: [4, 7, 10], extCost: [8, 14],
   minRaise: 1, capBase: 2, unownedPassable: false,
@@ -80,19 +38,19 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const sum = a => a.reduce((x, y) => x + y, 0);
 const r1 = x => Math.round(x * 10) / 10;
 
-/* ================= 지도 위상 ================= */
-const CELL = {};
-PROV_DEF.forEach(d => { CELL[d[3] + ',' + d[4]] = d[0]; });
+/* ================= 지도 위상 (map-data.js) ================= */
+const HR = MAP.R;
 const ADJ = {}, RAIL = {};
-PROV_DEF.forEach(d => { ADJ[d[0]] = []; RAIL[d[0]] = []; });
-PROV_DEF.forEach(([id, , , c, r]) => {
-  [[1, 0], [0, 1]].forEach(([dc, dr]) => {
-    const o = CELL[(c + dc) + ',' + (r + dr)];
-    if (!o) return;
-    ADJ[id].push(o); ADJ[o].push(id);
-    if (!NO_RAIL.includes(id + '|' + o) && !NO_RAIL.includes(o + '|' + id)) { RAIL[id].push(o); RAIL[o].push(id); }
-  });
+MAP.provs.forEach(p => { ADJ[p.id] = []; RAIL[p.id] = []; });
+MAP.edges.forEach(([a, b, rail]) => {
+  ADJ[a].push(b); ADJ[b].push(a);
+  if (rail) { RAIL[a].push(b); RAIL[b].push(a); }
 });
+const makeProvs = cfg => MAP.provs.map(d => ({
+  id: d.id, name: d.name, region: d.region, x: d.x, y: d.y, prod: { ...d.prod }, port: d.port, desert: d.desert, owner: null,
+  cap: Math.max(3, cfg.capBase + sum(Object.values(d.prod))),
+}));
+const hexPts = (x, y, r) => [0, 1, 2, 3, 4, 5].map(k => { const a = Math.PI / 180 * (60 * k - 90); return `${r1(x + r * Math.cos(a))},${r1(y + r * Math.sin(a))}`; }).join(' ');
 
 /* ================= 상태 ================= */
 let S = null, P = {}, gameId = 0;
@@ -118,10 +76,7 @@ function newGame(cfg, humanId, count, speed) {
       wh: { wood: 0, rubber: 0, gem: 0 }, ext: { wood: 0, rubber: 0, gem: 0 }, proc: { wood: 0, rubber: 0, gem: 0 },
       aggr: 0.85 + Math.random() * 0.35,
     })),
-    provs: PROV_DEF.map(([id, name, region, c, r, prod, port]) => ({
-      id, name, region, c, r, prod: { ...prod }, port: !!port, owner: null,
-      cap: Math.max(3, cfg.capBase + sum(Object.values(prod))),
-    })),
+    provs: makeProvs(cfg),
     stocks: {}, rights: [], prodRights: [], chair: 0, auction: null,
     sel: null, viewer: humanId, highlight: [], log: [], stats: [], rightSeq: 1,
   };
@@ -231,70 +186,64 @@ function renderRegionBar() {
   }).join('');
 }
 
-const SZ = 96, PAD = 14;
 function renderMap() {
   const svg = $('#map');
-  const W = 7 * SZ + PAD * 2, H = 8 * SZ + PAD * 2;
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  const cx = p => PAD + p.c * SZ + SZ / 2, cy = p => PAD + p.r * SZ + SZ / 2;
+  const [vx, vy, vw, vh] = MAP.view;
+  svg.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
   const curReg = S.round ? S.order[S.round - 1] : null;
   const A = S.auction;
-  let cells = '', borders = '', rails = '', labels = '', marks = '';
+  let cells = '', marks = '', borders = '', rails = '', labels = '';
   for (const p of S.provs) {
-    const x = PAD + p.c * SZ, y = PAD + p.r * SZ;
     const dim = curReg && p.region !== curReg && !p.owner;
-    cells += `<rect class="cell" data-id="${p.id}" x="${x}" y="${y}" width="${SZ}" height="${SZ}" fill="${REG[p.region].tint}" fill-opacity="${dim ? 0.55 : 1}"/>`;
+    cells += `<polygon class="cell" data-id="${p.id}" points="${hexPts(p.x, p.y, HR + 0.6)}" fill="${REG[p.region].tint}" fill-opacity="${dim ? 0.55 : 1}"/>`;
     if (p.owner) {
       const c = N(p.owner).color;
-      marks += `<rect x="${x + 4}" y="${y + 4}" width="${SZ - 8}" height="${SZ - 8}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="5" rx="5" pointer-events="none"/>`;
-      marks += `<rect x="${x + 4}" y="${y + 4}" width="22" height="20" fill="${c}" rx="3" pointer-events="none"/><text x="${x + 15}" y="${y + 19}" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">${N(p.owner).short}</text>`;
+      marks += `<polygon points="${hexPts(p.x, p.y, HR - 3)}" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="3.5" pointer-events="none"/>`;
     }
-    // 구획 경계
-    [[0, -1, x, y, x + SZ, y], [0, 1, x, y + SZ, x + SZ, y + SZ], [-1, 0, x, y, x, y + SZ], [1, 0, x + SZ, y, x + SZ, y + SZ]].forEach(([dc, dr, x1, y1, x2, y2]) => {
-      const o = CELL[(p.c + dc) + ',' + (p.r + dr)];
-      if (!o) borders += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f1ead9" stroke-width="3"/>`;
-      else if (P[o].region !== p.region) borders += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4a3a28" stroke-width="3"/>`;
-      else borders += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4a3a2855" stroke-width="1"/>`;
-    });
   }
-  const done = new Set();
-  for (const p of S.provs) for (const o of RAIL[p.id]) {
-    const k = [p.id, o].sort().join('|'); if (done.has(k)) continue; done.add(k);
-    const q = P[o];
-    rails += `<line x1="${cx(p)}" y1="${cy(p)}" x2="${cx(q)}" y2="${cy(q)}" stroke="#5b4630" stroke-width="7" stroke-dasharray="2 5" stroke-opacity=".6"/><line x1="${cx(p)}" y1="${cy(p)}" x2="${cx(q)}" y2="${cy(q)}" stroke="#5b4630" stroke-width="1.6" stroke-opacity=".7"/>`;
+  for (const [a, b, rail] of MAP.edges) {
+    const pa = P[a], pb = P[b];
+    const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2, dx = pb.x - pa.x, dy = pb.y - pa.y, L = Math.hypot(dx, dy);
+    const ux = -dy / L * HR / 2, uy = dx / L * HR / 2;
+    if (pa.region !== pb.region) borders += `<line x1="${r1(mx - ux)}" y1="${r1(my - uy)}" x2="${r1(mx + ux)}" y2="${r1(my + uy)}" stroke="#3d2f20" stroke-width="2.6" stroke-linecap="round"/>`;
+    else borders += `<line x1="${r1(mx - ux)}" y1="${r1(my - uy)}" x2="${r1(mx + ux)}" y2="${r1(my + uy)}" stroke="#3d2f2040" stroke-width=".8"/>`;
+    if (rail) {
+      const x1 = pa.x + dx * 0.3, y1 = pa.y + dy * 0.3, x2 = pa.x + dx * 0.7, y2 = pa.y + dy * 0.7;
+      rails += `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#4a3622" stroke-width="5" stroke-dasharray="1.4 3"/><line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#4a3622" stroke-width="1.3"/>`;
+    }
   }
-  // 경로 강조
   let hl = '';
   if (S.highlight.length > 1) {
-    const pts = S.highlight.map(id => `${cx(P[id])},${cy(P[id])}`).join(' ');
-    hl = `<polyline points="${pts}" fill="none" stroke="${S.hlColor || '#ffd23f'}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".9"/>`;
+    const pts = S.highlight.map(id => `${P[id].x},${P[id].y}`).join(' ');
+    hl = `<polyline points="${pts}" fill="none" stroke="${S.hlColor || '#ffd23f'}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".85" pointer-events="none"/>`;
   }
   for (const p of S.provs) {
-    const x = PAD + p.c * SZ, y = PAD + p.r * SZ;
-    labels += `<text x="${x + SZ / 2}" y="${y + 40}" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1a16" stroke="#fffaf0" stroke-width="3" paint-order="stroke">${esc(p.name)}</text>`;
+    const t = (y, size, fill, body, w = 700) => `<text x="${p.x}" y="${r1(y)}" text-anchor="middle" font-size="${size}" font-weight="${w}" fill="${fill}" stroke="#fffaf0" stroke-width="2.4" paint-order="stroke">${body}</text>`;
+    labels += t(p.y - 3, 9, '#1d1a16', esc(p.name.length > 6 ? p.name.slice(0, 6) + '…' : p.name));
     const pr = RES.filter(r => p.prod[r] > 0);
-    if (pr.length) {
-      const parts = pr.map(r => `<tspan fill="${RCOL[r]}">${RS[r]}${p.prod[r]}</tspan>`).join(' ');
-      labels += `<text x="${x + SZ / 2}" y="${y + 58}" text-anchor="middle" font-size="13" font-weight="700" stroke="#fffaf0" stroke-width="3" paint-order="stroke">${parts}</text>`;
-    } else labels += `<text x="${x + SZ / 2}" y="${y + 58}" text-anchor="middle" font-size="11" fill="#5f5546" stroke="#fffaf0" stroke-width="3" paint-order="stroke">생산 없음</text>`;
-    if (p.port) labels += `<g transform="translate(${x + SZ - 22},${y + 8})" pointer-events="none"><circle cx="8" cy="8" r="10" fill="#123a52"/><path d="M8 2v11M4 6h8M3 10q5 6 10 0" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>`;
-    // 산지 재고
+    labels += pr.length ? t(p.y + 9, 10, '#1d1a16', pr.map(r => `<tspan fill="${RCOL[r]}">${RS[r]}${p.prod[r]}</tspan>`).join(' ')) : t(p.y + 9, 8, '#6b604f', p.desert ? '사막' : '-', 500);
+    if (p.owner) labels += `<text x="${p.x}" y="${r1(p.y - 14)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff" stroke="${N(p.owner).color}" stroke-width="3" paint-order="stroke">${N(p.owner).short}</text>`;
+    if (p.port) labels += `<g transform="translate(${r1(p.x + 11)},${r1(p.y - 21)})" pointer-events="none"><circle r="6.5" fill="#123a52"/><path d="M0 -4v7.5M-2.6 -1.6h5.2M-3.4 1.4q3.4 4 6.8 0" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round"/></g>`;
     const sp = S.stocks[p.id];
     if (sp) {
       const parts = [];
-      for (const nid in sp) { const t = sum(RES.map(r => sp[nid][r] ? sp[nid][r].old + sp[nid][r].nw : 0)); if (t) parts.push(`${N(nid).short}${t}`); }
-      if (parts.length) labels += `<text x="${x + SZ / 2}" y="${y + SZ - 10}" text-anchor="middle" font-size="11.5" fill="#7a1f12" font-weight="700" stroke="#fffaf0" stroke-width="3" paint-order="stroke">재고 ${parts.join('·')}</text>`;
-    } else labels += `<text x="${x + SZ / 2}" y="${y + SZ - 10}" text-anchor="middle" font-size="10.5" fill="#6b604f">한도 ${p.cap}</text>`;
+      for (const nid in sp) { const tt = sum(RES.map(r => sp[nid][r] ? sp[nid][r].old + sp[nid][r].nw : 0)); if (tt) parts.push(`${N(nid).short}${tt}`); }
+      if (parts.length) labels += t(p.y + 20, 8, '#8a1f10', '재고 ' + parts.join('·'));
+    }
   }
-  // 경매 표시
   let auc = '';
   if (A) {
-    for (const id of A.bundle) { const p = P[id]; auc += `<rect class="pulse" x="${PAD + p.c * SZ + 2}" y="${PAD + p.r * SZ + 2}" width="${SZ - 4}" height="${SZ - 4}" fill="none" stroke="#e2462f" stroke-width="5" rx="6" pointer-events="none"/>`; }
-    for (const id of A.cands || []) { const p = P[id]; auc += `<rect x="${PAD + p.c * SZ + 6}" y="${PAD + p.r * SZ + 6}" width="${SZ - 12}" height="${SZ - 12}" fill="none" stroke="#e2462f" stroke-width="3" stroke-dasharray="7 5" rx="6" pointer-events="none"/>`; }
+    for (const id of A.bundle) { const p = P[id]; auc += `<polygon class="pulse" points="${hexPts(p.x, p.y, HR - 1.5)}" fill="none" stroke="#e2462f" stroke-width="4" pointer-events="none"/>`; }
+    for (const id of A.cands || []) { const p = P[id]; auc += `<polygon points="${hexPts(p.x, p.y, HR - 5)}" fill="none" stroke="#e2462f" stroke-width="2.4" stroke-dasharray="5 4" pointer-events="none"/>`; }
   }
   let sel = '';
-  if (S.sel) { const p = P[S.sel]; sel = `<rect x="${PAD + p.c * SZ + 1}" y="${PAD + p.r * SZ + 1}" width="${SZ - 2}" height="${SZ - 2}" fill="none" stroke="#ffd23f" stroke-width="4" pointer-events="none"/>`; }
-  svg.innerHTML = cells + marks + borders + rails + hl + labels + auc + sel;
+  if (S.sel) { const p = P[S.sel]; sel = `<polygon points="${hexPts(p.x, p.y, HR - 0.5)}" fill="none" stroke="#ffd23f" stroke-width="3.5" pointer-events="none"/>`; }
+  svg.innerHTML = `<defs><clipPath id="land"><path d="${MAP.outline}"/></clipPath></defs>
+    <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#123a52"/>
+    <path d="${MAP.outline}" fill="#e9dcc0" stroke="#f1ead9" stroke-width="6" stroke-linejoin="round" opacity=".35"/>
+    <g clip-path="url(#land)">${cells}${marks}${borders}</g>
+    <path d="${MAP.outline}" fill="none" stroke="#f1ead9" stroke-width="1.6" stroke-linejoin="round" pointer-events="none"/>
+    ${rails}${hl}${labels}${auc}${sel}`;
 }
 
 function renderLedger() {
@@ -962,19 +911,19 @@ function showRules() {
     <li>통행권은 해당 프로빈스의 철도 통과와 항구 사용을 함께 허락합니다. 출발 산지도 통과 대상입니다.</li>
     <li>동점 처리는 기획서대로 미정이며 공동 승리로 표시합니다.</li></ul>
     <h3>지도 읽기</h3>
-    <p>칸 하나가 프로빈스, 굵은 갈색 선이 구획 경계, 점선 궤도가 철도, 닻 표시가 항구입니다. 칸 안 숫자는 회담당 생산량(목=목재, 고=고무, 보=보석), 아래는 보관 한도 또는 산지 재고입니다.</p>
+    <p>실제 아프리카 해안선 위의 육각형 하나가 프로빈스(110곳)입니다. 굵은 선이 구획 경계, 칸 사이를 잇는 짧은 궤도 표시가 철도(사막끼리는 철도 없음), 닻 표시가 항구입니다. 칸 안 숫자는 회담당 생산량(목=목재, 고=고무, 보=보석)이고, 소유국은 칸 테두리 색과 위쪽 글자로 표시됩니다. 보관 한도와 철도 연결은 칸을 누르면 아래 정보창에 나옵니다.</p>
     <div class="btnrow"><button type="button" class="primary" id="rclose">닫기</button></div></div>`);
   $('#rclose').onclick = closeModal;
 }
 function showSetup() {
-  let pick = 'UK', count = 4, speed = 450;
+  let pick = 'UK', count = 4, speed = 250;
   const c = JSON.parse(JSON.stringify(DEFAULT_CFG));
   const draw = () => {
     openModal(`<h2>아프리카 회담 · 새 게임</h2>
       <p>맡을 국가를 고르세요. 나머지는 AI가 맡습니다.</p>
       <div class="picker">${NATIONS.map(n => `<button type="button" data-n="${n.id}" class="${n.id === pick ? 'on' : ''}" style="--c:${n.color}">${n.name}</button>`).join('')}</div>
       <div class="tline" style="margin-top:12px">인원 <button type="button" class="toggle ${count === 4 ? 'on' : ''}" data-c="4">4인</button><button type="button" class="toggle ${count === 3 ? 'on' : ''}" data-c="3">3인</button>
-      &nbsp; AI 속도 ${[[900, '느리게'], [450, '보통'], [120, '빠르게'], [0, '즉시']].map(([v, l]) => `<button type="button" class="toggle ${speed === v ? 'on' : ''}" data-s="${v}">${l}</button>`).join('')}</div>
+      &nbsp; AI 속도 ${[[600, '느리게'], [250, '보통'], [80, '빠르게'], [0, '즉시']].map(([v, l]) => `<button type="button" class="toggle ${speed === v ? 'on' : ''}" data-s="${v}">${l}</button>`).join('')}</div>
       <details style="margin-top:10px"><summary>경제 수치 조정 (테스트용)</summary>
       <div class="cfg" style="margin-top:8px">
         <label>시작 골드 <input type="number" id="c-start" value="${c.startGold}" min="0"></label>
@@ -990,7 +939,7 @@ function showSetup() {
     const body = $('#modalBody');
     const read = () => {
       const g = (id, d) => { const v = Math.floor(+$('#' + id).value); return Number.isFinite(v) ? v : d; };
-      c.startGold = g('c-start', 20); c.income = g('c-inc', 5); c.minRaise = Math.max(1, g('c-min', 1)); c.capBase = g('c-cap', 2);
+      c.startGold = g('c-start', 30); c.income = g('c-inc', 5); c.minRaise = Math.max(1, g('c-min', 1)); c.capBase = g('c-cap', 2);
       RES.forEach(r => c.price[r] = g('c-p-' + r, c.price[r]));
       const arr = (id, d) => { const a = $('#' + id).value.split(',').map(x => Math.floor(+x)).filter(x => Number.isFinite(x) && x >= 0); return a.length ? a : d; };
       c.procCost = arr('c-proc', c.procCost); c.extCost = arr('c-ext', c.extCost);
@@ -1012,7 +961,7 @@ $('#btnNew').onclick = showSetup;
 
 // 빈 지도로 먼저 그린 뒤 설정 창을 띄운다
 S = { cfg: DEFAULT_CFG, round: 0, phase: 'auction', order: REGIONS.map(r => r.id), nations: NATIONS.map(n => ({ ...n, human: n.id === 'UK', gold: DEFAULT_CFG.startGold, wh: { wood: 0, rubber: 0, gem: 0 }, ext: { wood: 0, rubber: 0, gem: 0 }, proc: { wood: 0, rubber: 0, gem: 0 } })),
-  provs: PROV_DEF.map(([id, name, region, c, r, prod, port]) => ({ id, name, region, c, r, prod: { ...prod }, port: !!port, owner: null, cap: Math.max(3, DEFAULT_CFG.capBase + sum(Object.values(prod))) })),
+  provs: makeProvs(DEFAULT_CFG),
   stocks: {}, rights: [], prodRights: [], chair: null, auction: null, sel: null, viewer: 'UK', highlight: [], log: [], stats: [], preview: true };
 P = Object.fromEntries(S.provs.map(p => [p.id, p]));
 render();
