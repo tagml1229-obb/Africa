@@ -264,6 +264,37 @@ for k in keys:
             edges.append([provs[idx[k]]['id'], provs[idx[n]]['id'], 1 if (idx[k], idx[n]) in railset else 0])
 print('rails', len(railset), 'of', len(edges))
 
+# 수동 조정: 노선 추가, 항구 줄이기 (철도망을 만든 뒤 적용해 기존 노선은 그대로 둔다)
+MANUAL_RAILS = [('가다메스', '엘골레아'), ('아드라르', '타우데니'), ('타우데니', '왈라타')]
+PORTS_REMOVE = ['모가도르', '사하라 서부', '누악쇼트', '생루이', '프리타운', '오랑', '상아 해안',
+                '시르트', '키레나이카', '홍해 연안', '과르다푸이', '리브르빌', '린디',
+                '월비스만', '모잠비크', '포트엘리자베스', '트란스케이']
+pid = {p['name']: p['id'] for p in provs}
+for a, b in MANUAL_RAILS:
+    hit = [e for e in edges if {e[0], e[1]} == {pid[a], pid[b]}]
+    assert hit, (a, b, '이웃이 아님')
+    hit[0][2] = 1
+for p in provs:
+    if p['name'] in PORTS_REMOVE:
+        p['port'] = False
+# 모든 철도 덩어리에 항구가 남았는지 확인
+g = {p['id']: [] for p in provs}
+for a, b, r in edges:
+    if r: g[a].append(b); g[b].append(a)
+byid = {p['id']: p for p in provs}
+seen = set()
+for p in provs:
+    if p['id'] in seen: continue
+    st, c = [p['id']], []
+    seen.add(p['id'])
+    while st:
+        x = st.pop(); c.append(x)
+        for y in g[x]:
+            if y not in seen: seen.add(y); st.append(y)
+    ports_ = [byid[x]['name'] for x in c if byid[x]['port']]
+    assert ports_, ('항구 없는 노선', [byid[x]['name'] for x in c])
+    print('line', len(c), ports_)
+
 from collections import Counter
 print('provinces', len(provs), Counter(p['region'] for p in provs))
 print('ports', Counter(p['region'] for p in provs if p['port']))
