@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아프리카 회담 테스트판</title>
+<meta name="claude:search" content="3~4인 경제 협상 보드게임 '아프리카 회담'의 1인 테스트 플레이 버전. 플레이어는 한 국가를 맡아 AI 국가들과 프로빈스 경매, 기술 업그레이드, 철도·항구 통행권 거래, 운송과 판매를 6회담 동안 진행한다. 실제 아프리카 해안선 위 육각형 프로빈스가 나라별 영토로 합쳐져 칠해지는 확대 가능한 정치 지도와 국가별 장부, 거래창이 있다. 경매·협상형 전략 보드게임, 철도 경제 게임과 비슷하다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#f4efe4,#14181c);
+  --panel:light-dark(#ffffff,#1e2429);
+  --ink:light-dark(#1d1a16,#ece6da);
+  --muted:light-dark(#6b6358,#a39b8e);
+  --line:light-dark(#d9d0bf,#343c43);
+  --sea:#123a52;
+  --sea2:#0d2c40;
+  --accent:#e2462f;
+  --gold:#b8860b;
+  --wood:light-dark(#7a4b1e,#d39a5c);
+  --rubber:light-dark(#2e6b34,#7cc884);
+  --gem:light-dark(#6b3fa0,#b892e8);
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+button.primary:hover:not(:disabled){filter:brightness(1.08);border-color:var(--accent)}
+button.small{min-height:32px;padding:3px 10px;font-size:14px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input[type=number]{width:5.2em;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+select{font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+h2{font-size:16px;margin:0 0 8px}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px max(2vw,16px);background:var(--sea2);color:#f1ead9}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(24px,3vw,34px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
+.sub{font-size:14px;opacity:.75}
+.status{flex:1 1 260px;font-weight:500;font-size:15px}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.tools button{background:transparent;color:#f1ead9;border-color:#ffffff40}
+.tools button:hover{border-color:#fff}
+
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(340px,1fr);gap:0;min-height:calc(100% - 64px)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.mapcol{background:var(--sea);padding:12px max(1.5vw,12px) 16px;display:flex;flex-direction:column;gap:10px}
+.regionbar{display:flex;flex-wrap:wrap;gap:6px}
+.regionbar span{font-size:13px;padding:3px 10px;border-radius:999px;background:#ffffff18;color:#e7dfcf}
+.regionbar span.cur{background:#f1ead9;color:#1d1a16;font-weight:700}
+.regionbar span.next{outline:2px dashed #f1ead9a0}
+.regionbar span.done{opacity:.45;text-decoration:line-through}
+.mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#123a52}
+#map{width:100%;height:calc(100vh - 150px);min-height:520px;display:block;touch-action:none;cursor:grab}
+#map:active{cursor:grabbing}
+#map .cell{cursor:pointer}
+#map .cell:hover{fill-opacity:.8}
+.maphint{margin:0;font-size:13px;color:#cfd8de}
+.zoom{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{min-height:38px;min-width:44px;padding:4px 10px;background:#f7f2e8;color:#1d1a16;border:0;box-shadow:0 2px 6px #0004;font-weight:700}
+.zoom #zin,.zoom #zout{font-size:20px;line-height:1}
+.tip{position:absolute;pointer-events:none;background:#fffaf0;color:#1d1a16;border-radius:8px;padding:6px 10px;font-size:13.5px;box-shadow:0 4px 14px #0005;max-width:240px;z-index:2}
+.tip .muted{color:#6b6358}
+.info{position:absolute;left:10px;bottom:10px;max-width:min(420px,calc(100% - 20px));max-height:55%;overflow:auto;background:var(--panel);border-radius:12px;padding:12px 14px;font-size:14px;box-shadow:0 6px 20px #0006}
+.info[hidden]{display:none}
+.info .close{float:right;margin-left:8px}
+.steps{display:flex;gap:4px;flex-wrap:wrap}
+.steps span{flex:1;text-align:center;font-size:13.5px;padding:6px 4px;border-radius:8px;background:light-dark(#e6dfd1,#2a3238);color:var(--muted);font-weight:500}
+.steps span.done{background:light-dark(#d4ccbb,#333c43);color:var(--ink)}
+.steps span.cur{background:var(--accent);color:#fff;font-weight:700}
+.info h3{margin:0 0 4px;font-size:17px}
+.info .row{display:flex;flex-wrap:wrap;gap:4px 14px}
+
+.side{padding:14px max(1.5vw,14px);display:flex;flex-direction:column;gap:14px;border-left:1px solid var(--line)}
+.action{background:var(--panel);border:2px solid var(--ink);border-radius:12px;padding:14px 16px}
+.action h2{font-size:18px;margin-bottom:6px}
+.action p{margin:4px 0 10px}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.bidbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bigbid{font-size:30px;font-weight:700;line-height:1.1}
+.ledger{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.nation{background:var(--panel);border-radius:10px;padding:10px 12px;border-top:8px solid var(--c);box-shadow:inset 0 3px 0 var(--f);font-size:14px}
+.nation.me{box-shadow:0 0 0 2px var(--c) inset}
+.nation .nm{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:16px}
+.nation .gold{font-size:22px;font-weight:700;color:var(--gold)}
+.nation .chips{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.chip{font-size:12.5px;padding:1px 7px;border-radius:999px;background:light-dark(#efe8da,#2a3238)}
+.r-wood{color:var(--wood);font-weight:700}
+.r-rubber{color:var(--rubber);font-weight:700}
+.r-gem{color:var(--gem);font-weight:700}
+.logbox{background:var(--panel);border-radius:10px;padding:12px 14px;flex:1;min-height:180px;display:flex;flex-direction:column}
+#log{margin:0;padding:0;list-style:none;font-size:13.5px;overflow:auto;max-height:340px;flex:1}
+#log li{margin:2px 0}
+#log li.h{margin:10px 0 2px;font-weight:700}
+#log li.bad{color:var(--accent)}
+
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal[hidden]{display:none}
+.sheet{background:var(--panel);color:var(--ink);border-radius:14px;max-width:min(880px,100%);width:100%;max-height:92vh;overflow:auto;padding:20px 22px}
+.sheet h2{font-size:22px;margin-bottom:10px}
+.sheet h3{font-size:16px;margin:16px 0 6px}
+.picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.picker button{min-height:64px;font-size:17px;font-weight:700;border-left:8px solid var(--c)}
+.picker button.on{background:var(--c);color:#fff;border-color:var(--c)}
+.cfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 16px;font-size:14px}
+.cfg label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.trade{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.trade .side2{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.trade h3{margin-top:0}
+.tline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.toggle{min-height:32px;padding:2px 9px;font-size:13.5px;border-radius:999px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:700}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.eval{margin-top:10px;padding:8px 10px;border-radius:8px;background:light-dark(#f3ede1,#262d33);font-size:14px}
+.rules p,.rules li{max-width:70ch}
+@media(prefers-reduced-motion:no-preference){#map .pulse{animation:pulse 1.2s ease-in-out infinite}}
+@keyframes pulse{50%{stroke-opacity:.35}}
+@media(max-width:900px){
+  main{display:flex;flex-direction:column}
+  .side{display:contents}
+  .steps{order:0;margin:12px 12px 0}
+  .action{order:1;margin:12px 12px 0}
+  #map{height:auto;min-height:0;aspect-ratio:713/796}
+  .info{position:static;max-width:none;max-height:none;margin-top:8px;box-shadow:none}
+  .mapcol{order:2}
+  .ledger{order:3;margin:0 12px}
+  .logbox{order:4;margin:0 12px 12px}
+  #app>*{margin-top:12px}
+}
+
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand">
+    <h1>아프리카 회담</h1>
+    <span class="sub">1인 테스트판 · 나머지 국가는 AI</span>
+  </div>
+  <div id="status" class="status">국가를 고르고 게임을 시작하세요</div>
+  <nav class="tools">
+    <button id="btnTrade" type="button">거래</button>
+    <button id="btnStats" type="button">기록</button>
+    <button id="btnRules" type="button">규칙</button>
+    <button id="btnNew" type="button">새 게임</button>
+  </nav>
+</header>
+
+<main id="app">
+  <section class="mapcol">
+    <div class="regionbar" id="regionbar"></div>
+    <div class="mapwrap">
+      <svg id="map" role="img" aria-label="아프리카 회담 지도"></svg>
+      <div class="zoom"><button type="button" id="zin" aria-label="확대">+</button><button type="button" id="zout" aria-label="축소">−</button><button type="button" id="zreg">현재 구획</button><button type="button" id="zall">전체</button></div>
+      <div id="tip" class="tip" hidden></div>
+      <div id="info" class="info" hidden></div>
+    </div>
+    <p class="maphint">휠 또는 +/− 로 확대, 끌어서 이동. 칸을 누르면 수출 경로가 보입니다.</p>
+  </section>
+  <section class="side">
+    <div id="steps" class="steps"></div>
+    <div id="action" class="action"></div>
+    <div id="ledger" class="ledger"></div>
+    <div class="logbox">
+      <h2>회담 기록</h2>
+      <ol id="log"></ol>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+// tools/make_map.py 로 생성한 지도 데이터
+const MAP = {"R":32.0,"view":[73,106,713,796],"outline":"M760,643L757,643L754,646L754,652L747,656L742,671L739,671L735,677L715,683L711,687L709,693L708,711L711,718L711,724L705,739L699,744L701,757L704,761L704,775L706,780L714,788L721,788L725,785L730,785L740,776L740,771L742,770L744,764L746,747L753,728L754,713L759,704L762,680L766,679L768,682L770,676L770,666L766,663L768,656ZM199,129L196,131L193,146L182,155L174,156L164,168L157,183L157,189L161,195L158,201L140,219L129,221L125,225L118,239L114,241L109,248L109,252L106,257L98,264L97,273L93,281L86,285L86,301L92,304L93,321L96,327L90,350L91,355L84,360L77,361L76,365L81,366L90,377L88,381L90,392L99,396L104,405L112,412L115,419L131,441L152,457L181,474L185,474L193,469L197,469L213,462L227,462L231,467L236,468L251,466L256,461L266,460L272,455L281,455L287,451L293,454L304,455L308,459L310,467L315,472L347,472L354,478L357,485L357,494L354,496L354,514L351,519L350,538L361,549L370,553L373,560L380,566L382,570L381,581L390,592L394,601L394,605L388,610L388,613L393,617L393,621L399,628L399,637L385,652L385,669L379,679L377,687L377,706L383,710L391,721L397,741L404,748L405,759L403,766L409,779L409,796L417,815L426,823L427,831L444,861L444,865L440,870L440,875L457,895L464,895L472,891L482,891L486,887L493,889L497,887L512,889L517,886L534,883L567,850L571,844L571,837L575,831L584,824L587,824L595,796L589,789L593,785L607,779L612,779L620,773L618,739L611,732L611,728L645,696L657,694L669,681L669,675L672,669L672,663L670,660L672,643L669,634L669,622L663,617L662,609L659,605L658,598L661,593L661,588L652,578L657,571L657,566L668,550L668,547L672,543L676,542L676,539L686,531L688,526L711,503L724,496L725,493L744,475L756,458L758,447L773,427L775,415L780,413L777,408L777,397L774,396L758,404L743,403L738,404L733,408L720,408L715,412L710,411L706,408L704,403L698,399L700,395L699,391L692,384L691,380L686,379L676,367L668,365L656,352L654,336L640,322L639,313L636,309L638,297L633,294L632,286L626,284L623,279L618,276L620,264L611,248L605,241L602,235L602,229L589,213L587,208L587,200L589,199L604,225L608,225L605,186L586,186L582,182L574,179L568,180L552,189L540,183L529,182L526,179L513,181L510,177L496,172L488,166L473,165L461,173L460,176L464,187L457,195L451,195L434,185L422,185L414,179L411,172L396,165L390,165L383,168L375,163L373,164L372,159L366,157L361,152L363,143L370,138L369,132L363,126L370,119L369,113L363,117L359,109L354,109L352,111L340,114L321,113L316,117L310,117L306,114L296,114L288,119L264,122L256,128L247,129L239,137L232,135L218,135L213,137L202,129Z","provs":[{"id":"p0","name":"탕헤르","region":"N","x":194.0,"y":144.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p1","name":"오랑","region":"N","x":249.4,"y":144.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p2","name":"알제","region":"N","x":304.8,"y":144.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p3","name":"튀니스","region":"N","x":360.3,"y":144.0,"prod":{"gem":1},"port":true,"desert":false,"coastal":true},{"id":"p4","name":"모가도르","region":"N","x":166.3,"y":192.0,"prod":{},"port":false,"desert":false,"coastal":true},{"id":"p5","name":"중부 아틀라스","region":"N","x":221.7,"y":192.0,"prod":{"wood":2},"port":false,"desert":false,"coastal":false},{"id":"p6","name":"그랑에르그","region":"N","x":277.1,"y":192.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p7","name":"가다메스","region":"N","x":332.6,"y":192.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p8","name":"트리폴리","region":"N","x":388.0,"y":192.0,"prod":{},"port":true,"desert":false,"coastal":true},{"id":"p9","name":"시르트","region":"N","x":443.4,"y":192.0,"prod":{},"port":true,"desert":true,"coastal":true},{"id":"p10","name":"키레나이카","region":"N","x":498.8,"y":192.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p11","name":"알렉산드리아","region":"L","x":554.3,"y":192.0,"prod":{},"port":true,"desert":false,"coastal":true},{"id":"p12","name":"사하라 서부","region":"N","x":138.6,"y":240.0,"prod":{},"port":true,"desert":true,"coastal":true},{"id":"p13","name":"이질리","region":"N","x":194.0,"y":240.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p14","name":"투아트","region":"N","x":249.4,"y":240.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p15","name":"엘골레아","region":"N","x":304.8,"y":240.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p16","name":"티네르트","region":"N","x":360.3,"y":240.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p17","name":"리비아 사막","region":"N","x":415.7,"y":240.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p18","name":"쿠프라","region":"L","x":471.1,"y":240.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p19","name":"시와","region":"L","x":526.5,"y":240.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p20","name":"룩소르","region":"L","x":582.0,"y":240.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p21","name":"누악쇼트","region":"W","x":110.9,"y":288.0,"prod":{},"port":true,"desert":true,"coastal":true},{"id":"p22","name":"아드라르","region":"W","x":166.3,"y":288.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p23","name":"타우데니","region":"N","x":221.7,"y":288.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p24","name":"가오","region":"W","x":277.1,"y":288.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p25","name":"아하가르","region":"N","x":332.6,"y":288.0,"prod":{"gem":1},"port":false,"desert":true,"coastal":false},{"id":"p26","name":"페잔","region":"N","x":388.0,"y":288.0,"prod":{"gem":1},"port":false,"desert":true,"coastal":false},{"id":"p27","name":"티베스티","region":"N","x":443.4,"y":288.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p28","name":"셀리마","region":"L","x":498.8,"y":288.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p29","name":"아스완","region":"L","x":554.3,"y":288.0,"prod":{"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p30","name":"홍해 연안","region":"L","x":609.7,"y":288.0,"prod":{},"port":true,"desert":true,"coastal":true},{"id":"p31","name":"생루이","region":"W","x":138.6,"y":336.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p32","name":"왈라타","region":"W","x":194.0,"y":336.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p33","name":"팀북투","region":"W","x":249.4,"y":336.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p34","name":"소코토","region":"W","x":304.8,"y":336.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p35","name":"아가데스","region":"W","x":360.3,"y":336.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p36","name":"보르쿠","region":"Q","x":415.7,"y":336.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p37","name":"와다이","region":"Q","x":471.1,"y":336.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p38","name":"엔네디","region":"L","x":526.5,"y":336.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p39","name":"하르툼","region":"L","x":582.0,"y":336.0,"prod":{"wood":1,"rubber":1},"port":false,"desert":false,"coastal":false},{"id":"p40","name":"수아킨","region":"L","x":637.4,"y":336.0,"prod":{},"port":true,"desert":false,"coastal":true},{"id":"p41","name":"다카르","region":"W","x":110.9,"y":384.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p42","name":"바마코","region":"W","x":166.3,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p43","name":"모시","region":"W","x":221.7,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p44","name":"니아메","region":"W","x":277.1,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p45","name":"카노","region":"W","x":332.6,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p46","name":"차드 호수","region":"Q","x":388.0,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p47","name":"바기르미","region":"Q","x":443.4,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p48","name":"다르푸르","region":"L","x":498.8,"y":384.0,"prod":{"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p49","name":"코르도판","region":"L","x":554.3,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p50","name":"블루나일","region":"L","x":609.7,"y":384.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p51","name":"마사와","region":"E","x":665.1,"y":384.0,"prod":{},"port":true,"desert":false,"coastal":true},{"id":"p52","name":"프리타운","region":"W","x":138.6,"y":432.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p53","name":"상아 해안","region":"W","x":194.0,"y":432.0,"prod":{"wood":2},"port":false,"desert":false,"coastal":true},{"id":"p54","name":"황금 해안","region":"W","x":249.4,"y":432.0,"prod":{"gem":1,"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p55","name":"라고스","region":"W","x":304.8,"y":432.0,"prod":{"rubber":1},"port":true,"desert":false,"coastal":true},{"id":"p56","name":"니제르 삼각주","region":"W","x":360.3,"y":432.0,"prod":{"rubber":2},"port":true,"desert":false,"coastal":true},{"id":"p57","name":"아다마와","region":"Q","x":415.7,"y":432.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p58","name":"살라마트","region":"Q","x":471.1,"y":432.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p59","name":"바르엘가잘","region":"L","x":526.5,"y":432.0,"prod":{"rubber":1},"port":false,"desert":false,"coastal":false},{"id":"p60","name":"수드","region":"L","x":582.0,"y":432.0,"prod":{"rubber":1},"port":false,"desert":false,"coastal":false},{"id":"p61","name":"아비시니아 고원","region":"E","x":637.4,"y":432.0,"prod":{"wood":1,"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p62","name":"지부티","region":"E","x":692.8,"y":432.0,"prod":{},"port":true,"desert":false,"coastal":true},{"id":"p63","name":"과르다푸이","region":"E","x":748.2,"y":432.0,"prod":{},"port":true,"desert":true,"coastal":true},{"id":"p64","name":"두알라","region":"Q","x":388.0,"y":480.0,"prod":{"rubber":2},"port":true,"desert":false,"coastal":true},{"id":"p65","name":"우방기","region":"Q","x":443.4,"y":480.0,"prod":{"rubber":2},"port":false,"desert":false,"coastal":false},{"id":"p66","name":"우엘레","region":"Q","x":498.8,"y":480.0,"prod":{"rubber":2},"port":false,"desert":false,"coastal":false},{"id":"p67","name":"이투리","region":"Q","x":554.3,"y":480.0,"prod":{"rubber":2},"port":false,"desert":false,"coastal":false},{"id":"p68","name":"우간다","region":"E","x":609.7,"y":480.0,"prod":{"rubber":1,"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p69","name":"시다모","region":"E","x":665.1,"y":480.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p70","name":"모가디슈","region":"E","x":720.5,"y":480.0,"prod":{},"port":true,"desert":false,"coastal":true},{"id":"p71","name":"리브르빌","region":"Q","x":360.3,"y":528.0,"prod":{"wood":1,"rubber":1},"port":true,"desert":false,"coastal":true},{"id":"p72","name":"상가","region":"Q","x":415.7,"y":528.0,"prod":{"rubber":1,"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p73","name":"콩고 분지","region":"Q","x":471.1,"y":528.0,"prod":{"rubber":3},"port":false,"desert":false,"coastal":false},{"id":"p74","name":"적도 삼림","region":"Q","x":526.5,"y":528.0,"prod":{"wood":2},"port":false,"desert":false,"coastal":false},{"id":"p75","name":"대호수","region":"E","x":582.0,"y":528.0,"prod":{"rubber":1},"port":false,"desert":false,"coastal":false},{"id":"p76","name":"케냐 고원","region":"E","x":637.4,"y":528.0,"prod":{"wood":2},"port":false,"desert":false,"coastal":true},{"id":"p77","name":"주바","region":"E","x":692.8,"y":528.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p78","name":"콩고 하구","region":"Q","x":388.0,"y":576.0,"prod":{"rubber":1},"port":true,"desert":false,"coastal":true},{"id":"p79","name":"콰일루","region":"Q","x":443.4,"y":576.0,"prod":{"rubber":1},"port":false,"desert":false,"coastal":false},{"id":"p80","name":"카사이","region":"Q","x":498.8,"y":576.0,"prod":{"rubber":1,"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p81","name":"탕가니카","region":"E","x":554.3,"y":576.0,"prod":{"gem":1,"rubber":1},"port":false,"desert":false,"coastal":false},{"id":"p82","name":"잔지바르","region":"E","x":609.7,"y":576.0,"prod":{"rubber":1},"port":true,"desert":false,"coastal":true},{"id":"p83","name":"루안다","region":"S","x":415.7,"y":624.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p84","name":"로마미","region":"Q","x":471.1,"y":624.0,"prod":{"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p85","name":"카탕가","region":"Q","x":526.5,"y":624.0,"prod":{"gem":2},"port":false,"desert":false,"coastal":false},{"id":"p86","name":"송게아","region":"E","x":582.0,"y":624.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p87","name":"린디","region":"E","x":637.4,"y":624.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p88","name":"벵겔라","region":"S","x":388.0,"y":672.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p89","name":"비에 고원","region":"S","x":443.4,"y":672.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p90","name":"카탄가 남부","region":"S","x":498.8,"y":672.0,"prod":{"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p91","name":"잠베지","region":"S","x":554.3,"y":672.0,"prod":{"wood":1,"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p92","name":"니아살란드","region":"S","x":609.7,"y":672.0,"prod":{"wood":1,"rubber":1},"port":false,"desert":false,"coastal":true},{"id":"p93","name":"모잠비크","region":"S","x":665.1,"y":672.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p94","name":"오밤보","region":"S","x":415.7,"y":720.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p95","name":"바로체","region":"S","x":471.1,"y":720.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":false},{"id":"p96","name":"마타벨레","region":"S","x":526.5,"y":720.0,"prod":{"gem":1},"port":false,"desert":false,"coastal":false},{"id":"p97","name":"마쇼날란드","region":"S","x":582.0,"y":720.0,"prod":{"gem":1},"port":false,"desert":false,"coastal":true},{"id":"p98","name":"타나나리브","region":"E","x":748.2,"y":720.0,"prod":{"wood":1,"gem":1},"port":false,"desert":false,"coastal":true},{"id":"p99","name":"월비스만","region":"S","x":443.4,"y":768.0,"prod":{},"port":true,"desert":true,"coastal":true},{"id":"p100","name":"베추아날란드","region":"S","x":498.8,"y":768.0,"prod":{},"port":false,"desert":true,"coastal":false},{"id":"p101","name":"트란스발","region":"S","x":554.3,"y":768.0,"prod":{"gem":3},"port":false,"desert":false,"coastal":false},{"id":"p102","name":"소팔라","region":"S","x":609.7,"y":768.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p103","name":"툴레아르","region":"E","x":720.5,"y":768.0,"prod":{},"port":true,"desert":false,"coastal":true},{"id":"p104","name":"그리콸란드","region":"S","x":471.1,"y":816.0,"prod":{"gem":1},"port":false,"desert":false,"coastal":true},{"id":"p105","name":"오렌지 자유국","region":"S","x":526.5,"y":816.0,"prod":{"gem":2},"port":false,"desert":false,"coastal":false},{"id":"p106","name":"로렌수마르케스","region":"S","x":582.0,"y":816.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p107","name":"케이프","region":"S","x":443.4,"y":864.0,"prod":{"wood":1},"port":true,"desert":false,"coastal":true},{"id":"p108","name":"포트엘리자베스","region":"S","x":498.8,"y":864.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true},{"id":"p109","name":"트란스케이","region":"S","x":554.3,"y":864.0,"prod":{"wood":1},"port":false,"desert":false,"coastal":true}],"edges":[["p0","p1",0],["p0","p4",0],["p0","p5",1],["p1","p2",1],["p1","p5",0],["p1","p6",1],["p2","p3",1],["p2","p6",0],["p2","p7",0],["p3","p7",0],["p3","p8",1],["p4","p5",1],["p4","p12",1],["p4","p13",0],["p5","p6",0],["p5","p13",0],["p5","p14",0],["p6","p7",1],["p6","p14",0],["p6","p15",0],["p7","p8",0],["p7","p15",1],["p7","p16",0],["p8","p9",0],["p8","p16",1],["p8","p17",0],["p9","p10",0],["p9","p17",1],["p9","p18",0],["p10","p11",1],["p10","p18",0],["p10","p19",0],["p11","p19",1],["p11","p20",0],["p12","p13",1],["p12","p21",0],["p12","p22",0],["p13","p14",0],["p13","p22",1],["p13","p23",0],["p14","p15",1],["p14","p23",1],["p14","p24",0],["p15","p16",0],["p15","p24",1],["p15","p25",0],["p16","p17",0],["p16","p25",0],["p16","p26",1],["p17","p18",1],["p17","p26",0],["p17","p27",0],["p18","p19",1],["p18","p27",0],["p18","p28",0],["p19","p20",1],["p19","p28",1],["p19","p29",0],["p20","p29",0],["p20","p30",0],["p21","p22",1],["p21","p31",1],["p22","p23",1],["p22","p31",0],["p22","p32",0],["p23","p24",0],["p23","p32",1],["p23","p33",0],["p24","p25",0],["p24","p33",0],["p24","p34",1],["p25","p26",0],["p25","p34",0],["p25","p35",1],["p26","p27",1],["p26","p35",0],["p26","p36",0],["p27","p28",0],["p27","p36",1],["p27","p37",0],["p28","p29",1],["p28","p37",0],["p28","p38",1],["p29","p30",1],["p29","p38",0],["p29","p39",0],["p30","p39",1],["p30","p40",0],["p31","p32",0],["p31","p41",1],["p31","p42",0],["p32","p33",1],["p32","p42",1],["p32","p43",0],["p33","p34",0],["p33","p43",1],["p33","p44",0],["p34","p35",0],["p34","p44",1],["p34","p45",0],["p35","p36",1],["p35","p45",0],["p35","p46",1],["p36","p37",0],["p36","p46",0],["p36","p47",0],["p37","p38",0],["p37","p47",1],["p37","p48",1],["p38","p39",0],["p38","p48",0],["p38","p49",1],["p39","p40",1],["p39","p49",0],["p39","p50",0],["p40","p50",1],["p40","p51",0],["p41","p42",0],["p41","p52",1],["p42","p43",0],["p42","p52",0],["p42","p53",1],["p43","p44",0],["p43","p53",0],["p43","p54",1],["p44","p45",0],["p44","p54",0],["p44","p55",1],["p45","p46",1],["p45","p55",0],["p45","p56",1],["p46","p47",1],["p46","p56",0],["p46","p57",0],["p47","p48",0],["p47","p57",0],["p47","p58",0],["p48","p49",0],["p48","p58",0],["p48","p59",1],["p49","p50",1],["p49","p59",0],["p49","p60",0],["p50","p51",0],["p50","p60",1],["p50","p61",1],["p51","p61",1],["p51","p62",0],["p52","p53",0],["p53","p54",0],["p54","p55",1],["p55","p56",0],["p56","p57",0],["p56","p64",1],["p57","p58",1],["p57","p64",0],["p57","p65",0],["p58","p59",0],["p58","p65",1],["p58","p66",0],["p59","p60",1],["p59","p66",0],["p59","p67",0],["p60","p61",0],["p60","p67",1],["p60","p68",0],["p61","p62",0],["p61","p68",0],["p61","p69",0],["p62","p63",1],["p62","p69",0],["p62","p70",1],["p63","p70",0],["p64","p65",0],["p64","p71",0],["p64","p72",1],["p65","p66",0],["p65","p72",0],["p65","p73",1],["p66","p67",1],["p66","p73",1],["p66","p74",0],["p67","p68",0],["p67","p74",0],["p67","p75",0],["p68","p69",1],["p68","p75",0],["p68","p76",0],["p69","p70",0],["p69","p76",1],["p69","p77",1],["p70","p77",1],["p71","p72",1],["p71","p78",1],["p72","p73",1],["p72","p78",0],["p72","p79",0],["p73","p74",0],["p73","p79",0],["p73","p80",0],["p74","p75",1],["p74","p80",1],["p74","p81",0],["p75","p76",1],["p75","p81",0],["p75","p82",0],["p76","p77",0],["p76","p82",1],["p78","p79",1],["p78","p83",0],["p79","p80",1],["p79","p83",0],["p79","p84",1],["p80","p81",1],["p80","p84",0],["p80","p85",1],["p81","p82",1],["p81","p85",0],["p81","p86",1],["p82","p86",0],["p82","p87",0],["p83","p84",1],["p83","p88",0],["p83","p89",0],["p84","p85",0],["p84","p89",0],["p84","p90",0],["p85","p86",0],["p85","p90",0],["p85","p91",0],["p86","p87",1],["p86","p91",1],["p86","p92",0],["p87","p92",0],["p87","p93",0],["p88","p89",1],["p88","p94",1],["p89","p90",1],["p89","p94",0],["p89","p95",0],["p90","p91",0],["p90","p95",1],["p90","p96",0],["p91","p92",1],["p91","p96",1],["p91","p97",0],["p92","p93",1],["p92","p97",0],["p94","p95",0],["p94","p99",1],["p95","p96",1],["p95","p99",0],["p95","p100",0],["p96","p97",0],["p96","p100",0],["p96","p101",0],["p97","p101",1],["p97","p102",1],["p98","p103",1],["p99","p100",0],["p99","p104",0],["p100","p101",0],["p100","p104",1],["p100","p105",1],["p101","p102",0],["p101","p105",0],["p101","p106",0],["p102","p106",1],["p104","p105",0],["p104","p107",1],["p104","p108",0],["p105","p106",1],["p105","p108",0],["p105","p109",0],["p106","p109",0],["p107","p108",1],["p108","p109",1]]};
+
+</script>
+<script>
+{
+'use strict';
+/* ================= 데이터 ================= */
+const RES = ['wood', 'rubber', 'gem'];
+const RK = { wood: '목재', rubber: '고무', gem: '보석' };
+const RS = { wood: '목', rubber: '고', gem: '보' };
+const RCOL = { wood: '#7a4b1e', rubber: '#2e6b34', gem: '#6b3fa0' };
+const NATIONS = [
+  { id: 'UK', name: '영국', short: '영', color: '#c8102e' },
+  { id: 'FR', name: '프랑스', short: '프', color: '#2350c8' },
+  { id: 'DE', name: '독일', short: '독', color: '#333333' },
+  { id: 'PT', name: '포르투갈', short: '포', color: '#0b8a3e' },
+];
+const REGIONS = [
+  { id: 'N', name: '북아프리카', tint: '#ead7a4' },
+  { id: 'W', name: '서아프리카', tint: '#efbf86' },
+  { id: 'Q', name: '적도 아프리카', tint: '#b5d39b' },
+  { id: 'L', name: '나일 분지', tint: '#e3c86e' },
+  { id: 'E', name: '동아프리카', tint: '#cbdcae' },
+  { id: 'S', name: '남아프리카', tint: '#d8bf9b' },
+];
+const REG = Object.fromEntries(REGIONS.map(r => [r.id, r]));
+const DEFAULT_CFG = {
+  startGold: 30, income: 5,
+  price: { wood: 2, rubber: 3, gem: 5 },
+  procCost: [4, 7, 10], extCost: [8, 14],
+  minRaise: 1, capBase: 2, unownedPassable: false,
+};
+const ROUNDS = 6;
+const PH_ORDER = ['auction', 'tech', 'negotiate', 'produce', 'transport', 'sale', 'end'];
+
+/* ================= 유틸 ================= */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rnd = n => Math.floor(Math.random() * n);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sum = a => a.reduce((x, y) => x + y, 0);
+const r1 = x => Math.round(x * 10) / 10;
+
+/* ================= 지도 위상 (map-data.js) ================= */
+const HR = MAP.R;
+const ADJ = {}, RAIL = {};
+MAP.provs.forEach(p => { ADJ[p.id] = []; RAIL[p.id] = []; });
+MAP.edges.forEach(([a, b, rail]) => {
+  ADJ[a].push(b); ADJ[b].push(a);
+  if (rail) { RAIL[a].push(b); RAIL[b].push(a); }
+});
+const makeProvs = cfg => MAP.provs.map(d => ({
+  id: d.id, name: d.name, region: d.region, x: d.x, y: d.y, prod: { ...d.prod }, port: d.port, desert: d.desert, owner: null,
+  cap: Math.max(3, cfg.capBase + sum(Object.values(d.prod))),
+}));
+const hexPts = (x, y, r) => [0, 1, 2, 3, 4, 5].map(k => { const a = Math.PI / 180 * (60 * k - 90); return `${r1(x + r * Math.cos(a))},${r1(y + r * Math.sin(a))}`; }).join(' ');
+
+/* ================= 상태 ================= */
+let S = null, P = {}, gameId = 0;
+const N = id => S.nations.find(n => n.id === id);
+const human = () => S.nations.find(n => n.human);
+const nm = id => id ? N(id).name : '미소유';
+const price = (n, res) => S.cfg.price[res] + n.proc[res];
+const phaseBefore = ph => PH_ORDER.indexOf(S.phase) < PH_ORDER.indexOf(ph);
+const avail = n => n.gold - (S.auction && S.auction.high === n.id ? S.auction.bid : 0);
+
+function newGame(cfg, humanId, count, speed) {
+  gameId++;
+  let defs = NATIONS.slice();
+  if (count === 3) {
+    const drop = humanId === 'PT' ? 'DE' : 'PT';
+    defs = defs.filter(d => d.id !== drop);
+  }
+  S = {
+    cfg, speed, round: 0, phase: 'auction',
+    order: shuffle(REGIONS.map(r => r.id)),
+    nations: defs.map(d => ({
+      ...d, human: d.id === humanId, gold: cfg.startGold,
+      wh: { wood: 0, rubber: 0, gem: 0 }, ext: { wood: 0, rubber: 0, gem: 0 }, proc: { wood: 0, rubber: 0, gem: 0 },
+      aggr: 0.85 + Math.random() * 0.35,
+    })),
+    provs: makeProvs(cfg),
+    stocks: {}, rights: [], prodRights: [], chair: 0, auction: null,
+    sel: null, viewer: humanId, highlight: [], log: [], stats: [], rightSeq: 1,
+  };
+  S.chair = rnd(S.nations.length);
+  P = Object.fromEntries(S.provs.map(p => [p.id, p]));
+  $('#log').innerHTML = '';
+  render();
+  run(gameId);
+}
+
+/* ================= 재고 ================= */
+function st(pid, nid, res) {
+  const a = S.stocks[pid] ??= {};
+  const b = a[nid] ??= {};
+  return b[res] ??= { old: 0, nw: 0 };
+}
+function stockList(withProjected) {
+  // [{pid,nid,res,qty}]  withProjected: 이번 회담 생산분을 미리 더한다
+  const out = [];
+  for (const pid in S.stocks) for (const nid in S.stocks[pid]) for (const res of RES) {
+    const s = S.stocks[pid][nid][res]; if (!s) continue;
+    const q = s.old + s.nw; if (q > 0) out.push({ pid, nid, res, qty: q });
+  }
+  if (withProjected) for (const pr of projectedProduction()) out.push(pr);
+  return out;
+}
+function prodAmount(p, res) {
+  if (!p.owner || !(p.prod[res] > 0)) return 0;
+  return p.prod[res] + N(p.owner).ext[res];
+}
+function prodHolder(pid, res) {
+  const pr = S.prodRights.find(x => x.prov === pid && x.res === res && x.round === S.round);
+  return pr ? pr.buyer : P[pid].owner;
+}
+function projectedProduction() {
+  const out = [];
+  for (const p of S.provs) for (const res of RES) {
+    const q = prodAmount(p, res); if (q > 0) out.push({ pid: p.id, nid: prodHolder(p.id, res), res, qty: q });
+  }
+  return out;
+}
+
+/* ================= 경로 ================= */
+function hasRight(grantor, grantee, pid, extra) {
+  const list = extra ? S.rights.concat(extra) : S.rights;
+  return list.some(r => r.grantor === grantor && r.grantee === grantee && (r.scope === 'all' || r.scope === pid) && r.until >= S.round);
+}
+function canUse(nid, pid, extra) {
+  const o = P[pid].owner;
+  if (!o) return S.cfg.unownedPassable;
+  return o === nid || hasRight(o, nid, pid, extra);
+}
+// 소유·계약으로 갈 수 있는 경로 (없으면 null). okExtra(q): 추가로 통과 가능하다고 가정할 칸
+function exportPath(nid, pid, extraRights, okExtra) {
+  const ok = q => canUse(nid, q, extraRights) || (okExtra && okExtra(q));
+  if (!ok(pid)) return null;
+  const prev = { [pid]: null }, queue = [pid];
+  while (queue.length) {
+    const q = queue.shift();
+    if (P[q].port) { const path = []; let x = q; while (x) { path.unshift(x); x = prev[x]; } return path; }
+    for (const nb of RAIL[q]) if (!(nb in prev) && ok(nb)) { prev[nb] = q; queue.push(nb); }
+  }
+  return null;
+}
+// 권리를 무시한 최단 경로와 막는 칸 (0-1 BFS)
+function blockedRoute(nid, pid) {
+  const cost = q => canUse(nid, q) ? 0 : 1;
+  const dist = { [pid]: cost(pid) }, prev = { [pid]: null }, dq = [pid];
+  while (dq.length) {
+    const q = dq.shift();
+    for (const nb of RAIL[q]) {
+      const d = dist[q] + cost(nb);
+      if (!(nb in dist) || d < dist[nb]) { dist[nb] = d; prev[nb] = q; cost(nb) ? dq.push(nb) : dq.unshift(nb); }
+    }
+  }
+  let best = null;
+  for (const q in dist) if (P[q].port && (best === null || dist[q] < dist[best])) best = q;
+  if (!best) return null;
+  const path = []; let x = best; while (x) { path.unshift(x); x = prev[x]; }
+  return { path, blockers: path.filter(q => !canUse(nid, q)) };
+}
+function anyRailToPort(pid) { return !!exportPath('__', pid, null, () => true); }
+
+/* ================= 로그와 렌더 ================= */
+function log(msg, cls) {
+  S.log.push({ msg, cls });
+  const li = document.createElement('li');
+  li.textContent = msg; if (cls) li.className = cls;
+  const ol = $('#log'); ol.appendChild(li); ol.scrollTop = ol.scrollHeight;
+}
+const resChips = (o, zero) => RES.filter(r => zero || o[r] > 0).map(r => `<span class="r-${r}">${RS[r]}${o[r] || 0}</span>`).join(' ');
+
+function render() {
+  if (!S) return;
+  renderStatus(); renderSteps(); renderRegionBar(); renderInfo(); renderMap(); renderLedger();
+}
+function renderStatus() {
+  const ph = { auction: '프로빈스 경매', tech: '기술 업그레이드', negotiate: '협상', produce: '자원 생산', transport: '의무 운송', sale: '판매와 기본 수입', end: '게임 종료' }[S.phase];
+  const cur = S.round ? REG[S.order[S.round - 1]].name : '';
+  const nxt = S.order[S.round] ? REG[S.order[S.round]].name : '없음';
+  $('#status').textContent = S.phase === 'end' ? '게임 종료' : `제${S.round}회담 · ${cur} · ${ph} · 다음 예고: ${nxt}`;
+}
+const STEPS = [['auction', '경매'], ['tech', '기술'], ['negotiate', '협상'], ['produce', '생산'], ['transport', '운송'], ['sale', '판매']];
+function renderSteps() {
+  const i = PH_ORDER.indexOf(S.phase);
+  $('#steps').innerHTML = S.preview ? '' : STEPS.map(([k, l], j) => `<span class="${k === S.phase ? 'cur' : j < i ? 'done' : ''}">${l}</span>`).join('');
+}
+function renderRegionBar() {
+  $('#regionbar').innerHTML = S.order.map((id, i) => {
+    const cls = i + 1 === S.round ? 'cur' : i === S.round ? 'next' : i + 1 < S.round ? 'done' : '';
+    return `<span class="${cls}">${i + 1}. ${REG[id].name}</span>`;
+  }).join('');
+}
+
+/* ---------- 지도: 육각형 변, 영토, 확대 ---------- */
+const NFILL = { UK: '#f2a7ab', FR: '#aebff3', DE: '#bdbab4', PT: '#a3dbb5' };
+// 각 칸의 여섯 변과 그 너머 이웃 (꼭짓점 k는 60k-90도, 변 k는 꼭짓점 k와 k+1 사이)
+const SIDES = {};
+MAP.provs.forEach(p => {
+  const v = k => { const a = Math.PI / 180 * (60 * k - 90); return [p.x + HR * Math.cos(a), p.y + HR * Math.sin(a)]; };
+  SIDES[p.id] = [0, 1, 2, 3, 4, 5].map(k => ({ a: v(k), b: v(k + 1), nb: null }));
+});
+MAP.edges.forEach(([a, b]) => {
+  const pa = MAP.provs.find(p => p.id === a), pb = MAP.provs.find(p => p.id === b);
+  const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x) * 180 / Math.PI;
+  const k = ((Math.round((ang + 60) / 60) % 6) + 6) % 6;
+  SIDES[a][k].nb = b; SIDES[b][(k + 3) % 6].nb = a;
+});
+const seg = (p, s, inset, attrs) => {
+  const f = (HR - inset) / HR, x = q => r1(p.x + (q[0] - p.x) * f), y = q => r1(p.y + (q[1] - p.y) * f);
+  return `<line x1="${x(s.a)}" y1="${y(s.a)}" x2="${x(s.b)}" y2="${y(s.b)}" ${attrs}/>`;
+};
+let view = MAP.view.slice();
+function applyView() { $('#map').setAttribute('viewBox', view.map(r1).join(' ')); }
+function zoomAt(f, cx, cy) {
+  const [, , W0, H0] = MAP.view;
+  const w = Math.max(W0 / 5, Math.min(W0, view[2] * f)), h = w * H0 / W0;
+  if (cx === undefined) { cx = view[0] + view[2] / 2; cy = view[1] + view[3] / 2; }
+  const rx = (cx - view[0]) / view[2], ry = (cy - view[1]) / view[3];
+  view = [cx - rx * w, cy - ry * h, w, h]; clampView(); applyView();
+}
+function clampView() {
+  const [X, Y, W0, H0] = MAP.view;
+  view[0] = Math.max(X - view[2] * 0.2, Math.min(X + W0 - view[2] * 0.8, view[0]));
+  view[1] = Math.max(Y - view[3] * 0.2, Math.min(Y + H0 - view[3] * 0.8, view[1]));
+}
+function focusRegion(reg) {
+  const ps = S.provs.filter(p => p.region === reg);
+  const [, , W0, H0] = MAP.view;
+  const x0 = Math.min(...ps.map(p => p.x)) - HR * 2.2, x1 = Math.max(...ps.map(p => p.x)) + HR * 2.2;
+  const y0 = Math.min(...ps.map(p => p.y)) - HR * 2.2, y1 = Math.max(...ps.map(p => p.y)) + HR * 2.2;
+  let w = Math.max(x1 - x0, (y1 - y0) * W0 / H0, W0 / 2.6); w = Math.min(w, W0);
+  const h = w * H0 / W0;
+  view = [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h]; clampView(); applyView();
+}
+function svgPoint(e) {
+  const svg = $('#map'), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+// 같은 나라의 이웃 칸끼리 묶은 영토 덩어리
+function territories() {
+  const seen = new Set(), out = [];
+  for (const p of S.provs) {
+    if (!p.owner || seen.has(p.id)) continue;
+    const comp = [], st = [p.id]; seen.add(p.id);
+    while (st.length) { const q = st.pop(); comp.push(q); for (const nb of ADJ[q]) if (!seen.has(nb) && P[nb].owner === p.owner) { seen.add(nb); st.push(nb); } }
+    out.push({ owner: p.owner, ids: comp });
+  }
+  return out;
+}
+
+function renderMap() {
+  const svg = $('#map');
+  applyView();
+  const [vx, vy, vw, vh] = MAP.view;
+  const curReg = S.round && S.phase !== 'end' ? S.order[S.round - 1] : null;
+  const A = S.auction;
+  let cells = '', grid = '', regionL = '', terr = '', focus = '', rails = '', labels = '', names = '';
+  for (const p of S.provs) {
+    const dim = curReg && p.region !== curReg && !p.owner;
+    const fill = p.owner ? NFILL[p.owner] : REG[p.region].tint;
+    cells += `<polygon class="cell" data-id="${p.id}" points="${hexPts(p.x, p.y, HR + 0.7)}" fill="${fill}" fill-opacity="${dim ? 0.45 : 1}"/>`;
+    SIDES[p.id].forEach((sd, k) => {
+      const q = sd.nb ? P[sd.nb] : null;
+      if (q && k < 3) {
+        // 같은 나라 영토 안쪽에는 선을 긋지 않는다
+        if (p.owner && p.owner === q.owner) { if (p.region !== q.region) regionL += seg(p, sd, 0, 'stroke="#3d2f20" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 3"'); }
+        else if (p.owner && q.owner) grid += seg(p, sd, 0, 'stroke="#2b2118" stroke-width="1.6"');
+        else if (p.region !== q.region) regionL += seg(p, sd, 0, 'stroke="#3d2f20" stroke-width="1.8"');
+        else if (!p.owner && !q.owner) grid += seg(p, sd, 0, 'stroke="#3d2f20" stroke-opacity=".28" stroke-width=".8"');
+        else grid += seg(p, sd, 0, 'stroke="#3d2f20" stroke-opacity=".5" stroke-width="1"');
+      }
+      // 영토 테두리: 이웃이 다른 주인(또는 바다)일 때 안쪽으로 국가색 띠
+      if (p.owner && (!q || q.owner !== p.owner)) terr += seg(p, sd, 2.2, `stroke="${N(p.owner).color}" stroke-width="4" stroke-linecap="round"`);
+      // 현재 구획 윤곽
+      if (curReg && p.region === curReg && (!q || q.region !== curReg)) focus += seg(p, sd, 0, 'stroke="#ffd23f" stroke-width="3.2" stroke-linecap="round"');
+    });
+  }
+  // 철도: 칸 중심끼리 잇는 노선
+  let ties = '', lines = '';
+  for (const [a, b, rail] of MAP.edges) {
+    if (!rail) continue;
+    const pa = P[a], pb = P[b];
+    ties += `M${pa.x},${pa.y}L${pb.x},${pb.y}`;
+  }
+  rails = `<path d="${ties}" stroke="#fffaf0" stroke-opacity=".75" stroke-width="7" stroke-linecap="round" fill="none" pointer-events="none"/>
+    <path d="${ties}" stroke="#3b2a19" stroke-width="5" stroke-dasharray="1.2 3.2" fill="none" pointer-events="none"/>
+    <path d="${ties}" stroke="#3b2a19" stroke-width="1.6" stroke-linecap="round" fill="none" pointer-events="none"/>`;
+  for (const p of S.provs) if (RAIL[p.id].length) lines += `<circle cx="${p.x}" cy="${p.y}" r="2.6" fill="#3b2a19" pointer-events="none"/>`;
+  rails += lines;
+  // 영토 이름 (3칸 이상 덩어리)
+  for (const t of territories()) {
+    if (t.ids.length < 3) continue;
+    const cx = sum(t.ids.map(i => P[i].x)) / t.ids.length, cy = sum(t.ids.map(i => P[i].y)) / t.ids.length;
+    const fs = Math.min(34, 9 + Math.sqrt(t.ids.length) * 5);
+    names += `<text x="${r1(cx)}" y="${r1(cy + fs * 0.35)}" text-anchor="middle" font-size="${r1(fs)}" font-weight="700" fill="${N(t.owner).color}" fill-opacity=".28" letter-spacing="2" pointer-events="none">${N(t.owner).name}</text>`;
+  }
+  let hl = '';
+  if (S.highlight.length > 1) {
+    const pts = S.highlight.map(id => `${P[id].x},${P[id].y}`).join(' ');
+    hl = `<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".9" pointer-events="none"/><polyline points="${pts}" fill="none" stroke="${S.hlColor || '#f0b400'}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
+  }
+  for (const p of S.provs) {
+    const t = (y, size, fill, body, w = 700) => `<text x="${p.x}" y="${r1(y)}" text-anchor="middle" font-size="${size}" font-weight="${w}" fill="${fill}" stroke="#fffaf3" stroke-width="2.6" paint-order="stroke" pointer-events="none">${body}</text>`;
+    labels += t(p.y - 2, 9.5, '#1d1a16', esc(p.name.length > 6 ? p.name.slice(0, 6) + '…' : p.name));
+    const pr = RES.filter(r => p.prod[r] > 0);
+    labels += pr.length ? t(p.y + 10.5, 10.5, '#1d1a16', pr.map(r => `<tspan fill="${RCOL[r]}">${RS[r]}${p.prod[r]}</tspan>`).join(' ')) : (p.desert ? t(p.y + 10, 8, '#7a6c57', '사막', 500) : '');
+    if (p.port) labels += `<g transform="translate(${r1(p.x)},${r1(p.y - 17)})" pointer-events="none"><circle r="6.2" fill="#123a52" stroke="#fff" stroke-width="1"/><path d="M0 -3.6v7M-2.4 -1.4h4.8M-3.2 1.3q3.2 3.8 6.4 0" stroke="#fff" stroke-width="1.15" fill="none" stroke-linecap="round"/></g>`;
+    const sp = S.stocks[p.id];
+    if (sp) {
+      const parts = [];
+      for (const nid in sp) { const tt = sum(RES.map(r => sp[nid][r] ? sp[nid][r].old + sp[nid][r].nw : 0)); if (tt) parts.push(`${N(nid).short}${tt}`); }
+      if (parts.length) labels += `<g pointer-events="none"><rect x="${r1(p.x - 16)}" y="${r1(p.y + 15)}" width="32" height="10" rx="5" fill="#8a1f10"/><text x="${p.x}" y="${r1(p.y + 22.5)}" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fff">${parts.join('·')}</text></g>`;
+    }
+  }
+  let auc = '';
+  if (A) {
+    for (const id of A.bundle) { const p = P[id]; auc += `<polygon class="pulse" points="${hexPts(p.x, p.y, HR - 1.8)}" fill="#e2462f" fill-opacity=".14" stroke="#e2462f" stroke-width="4" pointer-events="none"/>`; }
+    for (const id of A.cands || []) { const p = P[id]; auc += `<polygon points="${hexPts(p.x, p.y, HR - 5)}" fill="none" stroke="#e2462f" stroke-width="2.4" stroke-dasharray="5 4" pointer-events="none"/>`; }
+  }
+  let sel = '';
+  if (S.sel) { const p = P[S.sel]; sel = `<polygon points="${hexPts(p.x, p.y, HR - 1)}" fill="none" stroke="#111" stroke-width="5" pointer-events="none"/><polygon points="${hexPts(p.x, p.y, HR - 1)}" fill="none" stroke="#ffd23f" stroke-width="2.6" pointer-events="none"/>`; }
+  svg.innerHTML = `<defs><clipPath id="land"><path d="${MAP.outline}"/></clipPath></defs>
+    <rect x="${vx - vw}" y="${vy - vh}" width="${vw * 3}" height="${vh * 3}" fill="#123a52"/>
+    <path d="${MAP.outline}" fill="#d9ccb0" stroke="#2a5a75" stroke-width="10" stroke-linejoin="round"/>
+    <g clip-path="url(#land)">${cells}${grid}${regionL}${terr}${focus}</g>
+    <path d="${MAP.outline}" fill="none" stroke="#f1ead9" stroke-width="1.6" stroke-linejoin="round" pointer-events="none"/>
+    ${names}${rails}${hl}${labels}${auc}${sel}`;
+}
+
+function renderLedger() {
+  $('#ledger').innerHTML = S.nations.map(n => {
+    const provs = S.provs.filter(p => p.owner === n.id);
+    const esc_ = S.auction && S.auction.high === n.id ? ` <span class="muted" style="font-size:13px">(입찰 묶임 ${S.auction.bid})</span>` : '';
+    const rights = S.rights.filter(r => r.grantee === n.id && r.until >= S.round).map(r => `<span class="chip">${N(r.grantor).short}→${n.short} ${r.scope === 'all' ? '전역' : esc(P[r.scope].name)} ~${r.until}회담</span>`).join('');
+    const tech = RES.filter(r => n.ext[r] || n.proc[r]).map(r => `<span class="chip">${RK[r]} 채취${n.ext[r]}·가공${n.proc[r]}</span>`).join('');
+    return `<div class="nation ${n.human ? 'me' : ''}" style="--c:${n.color};--f:${NFILL[n.id]}">
+      <div class="nm"><span>${n.name}${n.human ? ' (나)' : ''}</span>${S.chair !== null && S.nations[S.chair] === n && S.phase === 'auction' ? '<span class="chip">의장</span>' : ''}</div>
+      <div class="gold num">${n.gold}<span style="font-size:14px"> 골드</span>${esc_}</div>
+      <div>창고 ${resChips(n.wh, true)}</div>
+      <div class="muted">프로빈스 ${provs.length} · 항구 ${provs.filter(p => p.port).length}</div>
+      <div>회담당 생산 ${(() => { const o = { wood: 0, rubber: 0, gem: 0 }; provs.forEach(p => RES.forEach(r => o[r] += prodAmount(p, r))); return resChips(o, true); })()}</div>
+      <div class="chips">${tech}${rights}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderInfo() {
+  const box = $('#info');
+  if (!S.sel) { box.hidden = true; box.innerHTML = ''; S.highlight = []; return; }
+  box.hidden = false;
+  const p = P[S.sel];
+  const sp = S.stocks[p.id] || {};
+  const stocks = Object.keys(sp).map(nid => {
+    const t = RES.filter(r => sp[nid][r] && sp[nid][r].old + sp[nid][r].nw > 0).map(r => `<span class="r-${r}">${RK[r]} ${sp[nid][r].old + sp[nid][r].nw}</span>`).join(' ');
+    return t ? `${N(nid).name}: ${t}` : '';
+  }).filter(Boolean).join(' / ') || '없음';
+  const v = N(S.viewer);
+  let route;
+  const path = exportPath(v.id, p.id);
+  if (path) { route = `<b style="color:#2e7d32">수출 가능</b> — ${path.map(id => esc(P[id].name)).join(' → ')}`; S.highlight = path; S.hlColor = '#ffd23f'; }
+  else {
+    const b = blockedRoute(v.id, p.id);
+    if (!b) { route = '<b style="color:#c62828">철도로 닿는 항구가 없음</b>'; S.highlight = []; }
+    else {
+      const need = [...new Set(b.blockers.map(q => P[q].owner ? `${nm(P[q].owner)} 통행권(${P[q].name})` : `미소유 ${P[q].name}`))];
+      route = `<b style="color:#c62828">막힘</b> — 최단 경로 ${b.path.map(id => esc(P[id].name)).join(' → ')}<br>필요: ${esc(need.join(', '))}`;
+      S.highlight = b.path; S.hlColor = '#ff7a59';
+    }
+  }
+  const opts = S.nations.map(n => `<option value="${n.id}" ${n.id === v.id ? 'selected' : ''}>${n.name}</option>`).join('');
+  box.innerHTML = `<button type="button" class="small close" id="infoX" aria-label="닫기">닫기</button><h3>${esc(p.name)} <span class="muted" style="font-size:14px;font-weight:400">${REG[p.region].name}</span></h3>
+    <div class="row"><span>소유: <b>${nm(p.owner)}</b></span><span>생산: ${RES.filter(r => p.prod[r]).map(r => `<span class="r-${r}">${RK[r]} ${p.prod[r]}</span>`).join(' ') || '없음'}</span><span>자원별 보관 한도 ${p.cap}</span>${p.port ? '<span>항구 있음</span>' : ''}</div>
+    <div>철도: ${RAIL[p.id].map(id => esc(P[id].name)).join(', ') || '없음'}</div>
+    <div>산지 재고: ${stocks}</div>
+    <div style="margin-top:6px">수출 경로 보기 국가 <select id="viewer">${opts}</select></div>
+    <div>${route}</div>`;
+  $('#viewer').onchange = e => { S.viewer = e.target.value; render(); };
+  $('#infoX').onclick = () => { S.sel = null; render(); };
+}
+
+{
+  const svg = $('#map'), tip = $('#tip');
+  let drag = null, moved = false;
+  svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, v: view.slice() }; moved = false; });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    moved = true; tip.hidden = true;
+    const k = drag.v[2] / svg.clientWidth;
+    view = [drag.v[0] - dx * k, drag.v[1] - dy * k, drag.v[2], drag.v[3]]; clampView(); applyView();
+  });
+  window.addEventListener('pointerup', () => { drag = null; });
+  svg.addEventListener('wheel', e => { e.preventDefault(); const p = svgPoint(e); zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
+  svg.addEventListener('click', e => {
+    if (moved) { moved = false; return; }
+    const id = e.target.dataset && e.target.dataset.id;
+    if (!id || !S) return;
+    if (S.pickHandler && S.pickHandler(id)) return;
+    S.sel = S.sel === id ? null : id;
+    render();
+  });
+  svg.addEventListener('pointermove', e => {
+    const id = e.target.dataset && e.target.dataset.id;
+    if (!id || drag || !S) { tip.hidden = true; return; }
+    const p = P[id];
+    const prod = RES.filter(r => p.prod[r]).map(r => `<span class="r-${r}">${RK[r]} ${p.prod[r]}</span>`).join(' ') || (p.desert ? '사막' : '생산 없음');
+    tip.innerHTML = `<b>${esc(p.name)}</b> <span class="muted">${REG[p.region].name}</span><br>${p.owner ? `<span style="color:${N(p.owner).color};font-weight:700">${nm(p.owner)}</span>` : '미소유'} · ${prod}${p.port ? ' · 항구' : ''}`;
+    const box = $('.mapwrap').getBoundingClientRect();
+    tip.style.left = Math.min(e.clientX - box.left + 14, box.width - 200) + 'px';
+    tip.style.top = (e.clientY - box.top + 14) + 'px';
+    tip.hidden = false;
+  });
+  svg.addEventListener('pointerleave', () => { tip.hidden = true; });
+  $('#zin').onclick = () => zoomAt(1 / 1.35);
+  $('#zout').onclick = () => zoomAt(1.35);
+  $('#zall').onclick = () => { view = MAP.view.slice(); applyView(); };
+  $('#zreg').onclick = () => { if (S && S.round) focusRegion(S.order[Math.min(S.round, ROUNDS) - 1]); };
+}
+
+/* ================= 대기와 모달 ================= */
+function watch(msg, title = '프로빈스 경매') { setAction(`<h2>${title}</h2><p>${msg}</p><p class="muted">AI 차례입니다. 거래는 상단 [거래]에서 언제든 열 수 있습니다.</p>`); }
+function setAction(html) { $('#action').innerHTML = html; }
+function waitAction(html, bind) {
+  return new Promise(res => { setAction(html); bind(res); });
+}
+function openModal(html) { $('#modalBody').innerHTML = html; $('#modal').hidden = false; }
+function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = ''; }
+async function askModal(html, buttons) {
+  while (!$('#modal').hidden) await sleep(250); // 거래창 등이 열려 있으면 닫힐 때까지 기다린다
+  return new Promise(res => {
+    openModal(html + `<div class="btnrow" style="margin-top:14px">${buttons.map((b, i) => `<button type="button" data-i="${i}" class="${b.primary ? 'primary' : ''}">${b.label}</button>`).join('')}</div>`);
+    $('#modalBody').querySelectorAll('[data-i]').forEach(btn => btn.onclick = () => { closeModal(); res(buttons[+btn.dataset.i].value); });
+  });
+}
+const pause = () => sleep(S.speed);
+class Abort extends Error {}
+function alive(id) { if (id !== gameId) throw new Abort(); }
+
+/* ================= 게임 진행 ================= */
+async function run(id) {
+  try {
+    for (S.round = 1; S.round <= ROUNDS; S.round++) {
+      const t0 = Date.now();
+      const reg = S.order[S.round - 1];
+      const stat = { round: S.round, region: REG[reg].name, auctions: 0, goldAfter: {}, stuck: {}, discarded: {}, sold: {} };
+      S.nations.forEach(n => { stat.stuck[n.id] = 0; stat.discarded[n.id] = 0; stat.sold[n.id] = 0; });
+      S.stats.push(stat);
+      log(`제${S.round}회담 · ${REG[reg].name} (다음: ${S.order[S.round] ? REG[S.order[S.round]].name : '없음'})`, 'h');
+      S.phase = 'auction'; focusRegion(reg); render();
+      await auctionPhase(stat, id);
+      S.nations.forEach(n => { stat.goldAfter[n.id] = n.gold; });
+      S.phase = 'tech'; render(); await techPhase(id);
+      S.phase = 'negotiate'; render(); await negotiatePhase(id);
+      S.phase = 'produce'; produce(); render();
+      S.phase = 'transport'; const rep = transport(stat); render(); await showTransport(rep, id);
+      S.phase = 'sale'; render(); await salePhase(stat, id);
+      stat.ms = Date.now() - t0;
+      S.rights = S.rights.filter(r => r.until > S.round);
+      render();
+    }
+    S.round = ROUNDS; S.phase = 'end'; render(); endGame();
+  } catch (e) { if (!(e instanceof Abort)) { console.error(e); setAction(`<h2>오류</h2><p>${esc(e.message)}</p>`); } }
+}
+
+/* ---------- 경매 ---------- */
+async function auctionPhase(stat, id) {
+  const reg = S.order[S.round - 1];
+  while (true) {
+    const pool = S.provs.filter(p => p.region === reg && !p.owner);
+    if (!pool.length) break;
+    const chair = S.nations[S.chair];
+    const rev = pool[rnd(pool.length)];
+    S.auction = { rev: rev.id, bundle: [rev.id], high: null, bid: 0, chair: chair.id, cands: [] };
+    S.sel = rev.id;
+    watch(`의장 ${chair.name}이(가) <b>${esc(rev.name)}</b>을(를) 공개했습니다.`);
+    log(`의장 ${chair.name}: ${rev.name} 공개`);
+    render(); await pause(); alive(id);
+    const cands = ADJ[rev.id].filter(q => P[q].region === reg && !P[q].owner);
+    let add = null;
+    if (cands.length) {
+      S.auction.cands = cands; render();
+      add = chair.human ? await humanBundle(rev, cands) : aiBundle(chair, rev, cands);
+      alive(id);
+      S.auction.cands = [];
+    }
+    if (add) { S.auction.bundle.push(add); log(`  ${P[add].name}을(를) 묶어 함께 경매`); }
+    render();
+    await bidding(id);
+    const A = S.auction;
+    const winner = A.high ? N(A.high) : chair;
+    const names = A.bundle.map(q => P[q].name).join('+');
+    if (A.high) { winner.gold -= A.bid; log(`  ${winner.name} 낙찰: ${names} (${A.bid}골드)`); }
+    else log(`  입찰 없음 → 의장 ${chair.name}이(가) 무료로 획득: ${names}`);
+    A.bundle.forEach(q => { P[q].owner = winner.id; });
+    stat.auctions++;
+    S.auction = null; S.chair = (S.chair + 1) % S.nations.length;
+    render(); await pause(); alive(id);
+  }
+  S.sel = null;
+}
+
+function humanBundle(rev, cands) {
+  return new Promise(res => {
+    const done = v => { S.pickHandler = null; res(v); };
+    S.pickHandler = pid => { if (cands.includes(pid)) { done(pid); return true; } return false; };
+    setAction(`<h2>당신이 의장입니다</h2>
+      <p><b>${esc(rev.name)}</b>이(가) 공개되었습니다. 단독으로 내놓거나, 변을 공유하는 미소유 프로빈스 하나를 붙일 수 있습니다. 지도의 점선 칸을 눌러도 됩니다.</p>
+      <div class="btnrow"><button type="button" class="primary" id="solo">단독 경매</button>
+      ${cands.map(c => `<button type="button" data-c="${c}">+ ${esc(P[c].name)} (${RES.filter(r => P[c].prod[r]).map(r => RS[r] + P[c].prod[r]).join(' ') || '생산 없음'}${P[c].port ? ', 항구' : ''})</button>`).join('')}</div>`);
+    $('#solo').onclick = () => done(null);
+    $('#action').querySelectorAll('[data-c]').forEach(b => b.onclick = () => done(b.dataset.c));
+  });
+}
+
+async function bidding(id) {
+  const A = S.auction, n = S.nations.length;
+  const active = new Set(S.nations.map(x => x.id));
+  let i = (S.chair + 1) % n;
+  while (true) {
+    if (active.size === 0) break;
+    if (active.size === 1 && A.high && active.has(A.high)) break;
+    const p = S.nations[i % n]; i++;
+    if (!active.has(p.id) || p.id === A.high) continue;
+    if (!p.human) watch(`${bundleSummary(A.bundle)}<br>현재 최고 <b>${A.bid}골드</b> (${A.high ? nm(A.high) : '입찰 없음'}) · ${p.name} 차례`);
+    const d = p.human ? await humanBid(p, active) : aiBid(p);
+    alive(id);
+    if (d === null) { active.delete(p.id); log(`  ${p.name} 포기`); }
+    else { A.bid = d; A.high = p.id; log(`  ${p.name} ${d}골드`); }
+    render();
+    if (!p.human) await sleep(S.speed * 0.7);
+    alive(id);
+  }
+}
+
+function bundleSummary(bundle) {
+  const prod = { wood: 0, rubber: 0, gem: 0 };
+  bundle.forEach(q => RES.forEach(r => prod[r] += P[q].prod[r] || 0));
+  const ports = bundle.filter(q => P[q].port).length;
+  return `${bundle.map(q => esc(P[q].name)).join(' + ')} — 생산 ${resChips(prod) || '없음'}${ports ? ` · 항구 ${ports}` : ''}`;
+}
+
+function humanBid(me, active) {
+  const A = S.auction;
+  const min = A.bid + S.cfg.minRaise;
+  const max = avail(me);
+  const rem = ROUNDS - S.round + 1;
+  const myVal = r1(provValue(me, A.bundle, true));
+  return waitAction(`<h2>입찰 차례</h2>
+    <p>${bundleSummary(A.bundle)}</p>
+    <div class="bidbox"><div><div class="muted">현재 최고</div><div class="bigbid num">${A.bid}<span style="font-size:16px"> 골드</span></div><div class="muted">${A.high ? nm(A.high) : '입찰 없음'}</div></div>
+    <div class="muted" style="font-size:13.5px">남은 회담 ${rem}회 · 내 기준 예상 가치 약 ${myVal}골드<br>남은 참가: ${[...active].map(nm).join(', ')}</div></div>
+    ${max >= min ? `<div class="btnrow">
+      <button type="button" class="primary" data-b="${min}">${min} 입찰</button>
+      ${[2, 5].map(k => min + k - 1 <= max ? `<button type="button" data-b="${min + k - 1}">${min + k - 1}</button>` : '').join('')}
+      <input type="number" id="bidv" min="${min}" max="${max}" value="${min}" aria-label="입찰액"><button type="button" id="bidgo">직접 입찰</button>
+    </div>` : `<p class="muted">가용 골드(${max})가 최소 호가(${min})보다 적습니다.</p>`}
+    <div class="btnrow"><button type="button" id="pass">포기</button><span class="muted">가용 ${max}골드 · 거래는 언제든 상단 [거래]</span></div>`,
+    res => {
+      $('#action').querySelectorAll('[data-b]').forEach(b => b.onclick = () => res(+b.dataset.b));
+      const go = $('#bidgo'); if (go) go.onclick = () => { const v = Math.floor(+$('#bidv').value); if (v >= min && v <= avail(me)) res(v); else $('#bidv').focus(); };
+      $('#pass').onclick = () => res(null);
+    });
+}
+
+/* ---------- 기술 ---------- */
+function techCost(n, kind, res) {
+  const lv = n[kind][res], arr = kind === 'ext' ? S.cfg.extCost : S.cfg.procCost;
+  return lv < arr.length ? arr[lv] : null;
+}
+function buyTech(n, kind, res) {
+  const c = techCost(n, kind, res);
+  if (c === null || avail(n) < c) return false;
+  n.gold -= c; n[kind][res]++;
+  log(`  ${n.name}: ${RK[res]} ${kind === 'ext' ? '채취' : '가공'} ${n[kind][res]}단계 (${c}골드)`);
+  return true;
+}
+async function techPhase(id) {
+  for (const n of S.nations) if (!n.human) aiTech(n);
+  render();
+  const me = human();
+  await new Promise(res => {
+    const draw = () => {
+      setAction(`<h2>기술 업그레이드</h2>
+        <p>채취: 그 자원을 생산하는 내 프로빈스마다 회담당 +1. 가공: 판매 단가 +1골드. 이번 회담부터 적용됩니다.</p>
+        <div class="scroll"><table><thead><tr><th>자원</th><th class="n">단가</th><th>채취</th><th>가공</th></tr></thead><tbody>
+        ${RES.map(r => {
+          const ce = techCost(me, 'ext', r), cp = techCost(me, 'proc', r);
+          return `<tr><td class="r-${r}">${RK[r]}</td><td class="n">${price(me, r)}</td>
+          <td>${me.ext[r]}단계 ${ce === null ? '<span class="muted">최대</span>' : `<button type="button" class="small" data-k="ext" data-r="${r}" ${avail(me) < ce ? 'disabled' : ''}>+1 (${ce})</button>`}</td>
+          <td>${me.proc[r]}단계 ${cp === null ? '<span class="muted">최대</span>' : `<button type="button" class="small" data-k="proc" data-r="${r}" ${avail(me) < cp ? 'disabled' : ''}>+1 (${cp})</button>`}</td></tr>`;
+        }).join('')}</tbody></table></div>
+        <div class="btnrow"><button type="button" class="primary" id="tdone">완료</button><span class="muted">보유 ${me.gold}골드</span></div>`);
+      $('#action').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { buyTech(me, b.dataset.k, b.dataset.r); render(); draw(); });
+      $('#tdone').onclick = res;
+    };
+    draw();
+  });
+  alive(id);
+}
+
+/* ---------- 협상 ---------- */
+async function negotiatePhase(id) {
+  watch('AI 국가들이 통행권을 협상하고 있습니다.', '협상');
+  const me = human();
+  const ais = shuffle(S.nations.filter(n => !n.human));
+  for (const o of ais) {
+    const plan = aiPassagePlan(o);
+    if (!plan) continue;
+    const order = plan.subset.slice().sort((a, b) => (N(b).human ? 1 : 0) - (N(a).human ? 1 : 0));
+    for (const gid of order) {
+      const g = N(gid);
+      if (hasRight(gid, o.id, '__all')) continue;
+      const share = plan.value / plan.subset.length;
+      let offer = Math.max(1, Math.round(share * 0.3));
+      const maxPay = Math.max(1, Math.floor(share * 0.65));
+      let ok = false;
+      if (g.human) {
+        for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+          if (avail(o) < offer) break;
+          ok = await askModal(`<h2>${o.name}의 ${attempt ? '재제안' : '제안'}</h2>
+            <p>${o.name}이(가) <b>이번 회담 동안 당신의 전 영토 철도·항구 통행권</b>을 <b>${offer}골드</b>에 사고 싶어 합니다.</p>
+            <p class="muted">${o.name}이(가) 이 경로로 내보내려는 자원 가치는 약 ${r1(plan.value)}골드입니다${plan.subset.length > 1 ? ` (다른 국가의 통행권도 함께 필요: ${plan.subset.filter(x => x !== gid).map(nm).join(', ')})` : ''}.</p>`,
+            [{ label: '수락', value: true, primary: true }, { label: '거절', value: false }]);
+          alive(id);
+          if (!ok) {
+            log(`  당신이 ${o.name}의 통행권 요청(${offer}골드)을 거절`, 'bad');
+            const nxt = Math.round(offer * 1.6 + 1);
+            if (nxt > maxPay) break;
+            offer = nxt;
+          }
+        }
+      } else {
+        const ask = aiAsk(g, o, share);
+        if (ask === null) { log(`  ${g.name}이(가) ${o.name}의 통행 요청을 거절`, 'bad'); }
+        else { if (ask > offer && ask <= maxPay) offer = ask; ok = offer >= ask && avail(o) >= offer; if (!ok) log(`  ${o.name}–${g.name} 통행 협상 결렬 (요구 ${ask})`, 'bad'); }
+      }
+      if (ok) {
+        o.gold -= offer; g.gold += offer;
+        S.rights.push({ id: S.rightSeq++, grantor: gid, grantee: o.id, scope: 'all', until: S.round });
+        log(`  계약: ${g.name} → ${o.name} 전역 통행권 (이번 회담) ${offer}골드`);
+      }
+      render(); await sleep(S.speed * 0.6); alive(id);
+    }
+  }
+  // 플레이어 차례
+  const myBlocked = blockedSummary(me);
+  await waitAction(`<h2>협상 · 생산과 운송 전</h2>
+    <p>지금 운송하면 수출이 막히는 내 자원: ${myBlocked || '없음'}</p>
+    <p class="muted">통행권·생산권·자원·골드를 AI와 거래할 수 있습니다. 막힌 프로빈스를 지도에서 누르면 필요한 통행권이 보입니다.</p>
+    <div class="btnrow"><button type="button" id="ntrade">거래 열기</button><button type="button" class="primary" id="ngo">생산 및 운송 진행</button></div>`,
+    res => { $('#ntrade').onclick = () => openTrade(); $('#ngo').onclick = res; });
+  alive(id);
+}
+function blockedSummary(n) {
+  const list = stockList(phaseBefore('produce')).filter(s => s.nid === n.id);
+  const by = {};
+  list.forEach(s => { if (!exportPath(n.id, s.pid)) { by[s.pid] ??= { wood: 0, rubber: 0, gem: 0 }; by[s.pid][s.res] += s.qty; } });
+  return Object.keys(by).map(pid => `${esc(P[pid].name)}(${resChips(by[pid])})`).join(', ');
+}
+
+/* ---------- 생산·운송 ---------- */
+function produce() {
+  let total = 0;
+  for (const pr of projectedProduction()) { st(pr.pid, pr.nid, pr.res).nw += pr.qty; total += pr.qty; }
+  log(`자원 생산: 총 ${total}개`);
+}
+function transport(stat) {
+  const rows = {};
+  const row = (pid, nid) => rows[pid + '|' + nid] ??= { pid, nid, shipped: { wood: 0, rubber: 0, gem: 0 }, stuck: { wood: 0, rubber: 0, gem: 0 }, lost: { wood: 0, rubber: 0, gem: 0 }, path: null };
+  for (const pid in S.stocks) for (const nid in S.stocks[pid]) {
+    const path = exportPath(nid, pid);
+    for (const res of RES) {
+      const s = S.stocks[pid][nid][res]; if (!s) continue;
+      const q = s.old + s.nw; if (!q) continue;
+      const rw = row(pid, nid); rw.path = path;
+      if (path) { N(nid).wh[res] += q; s.old = 0; s.nw = 0; rw.shipped[res] += q; }
+    }
+  }
+  // 보관 한도: 신규 생산분부터, 생산권 구매자 몫 먼저 폐기
+  for (const pid in S.stocks) {
+    const p = P[pid];
+    for (const res of RES) {
+      const hs = Object.keys(S.stocks[pid]).filter(nid => S.stocks[pid][nid][res]);
+      let over = sum(hs.map(nid => S.stocks[pid][nid][res].old + S.stocks[pid][nid][res].nw)) - p.cap;
+      if (over <= 0) continue;
+      const order = hs.slice().sort((a, b) => (a === p.owner) - (b === p.owner));
+      for (const key of ['nw', 'old']) for (const nid of order) {
+        if (over <= 0) break;
+        const s = S.stocks[pid][nid][res]; const d = Math.min(s[key], over);
+        if (d > 0) { s[key] -= d; over -= d; row(pid, nid).lost[res] += d; }
+      }
+    }
+  }
+  for (const pid in S.stocks) for (const nid in S.stocks[pid]) for (const res of RES) {
+    const s = S.stocks[pid][nid][res]; if (!s) continue;
+    s.old += s.nw; s.nw = 0;
+    if (s.old > 0) row(pid, nid).stuck[res] += s.old;
+  }
+  const list = Object.values(rows);
+  list.forEach(r => { stat.stuck[r.nid] += sum(Object.values(r.stuck)); stat.discarded[r.nid] += sum(Object.values(r.lost)); });
+  S.nations.forEach(n => {
+    const sh = sum(list.filter(r => r.nid === n.id).map(r => sum(Object.values(r.shipped))));
+    const sk = stat.stuck[n.id], ls = stat.discarded[n.id];
+    log(`  ${n.name}: 운송 ${sh} · 산지 잔류 ${sk}${ls ? ` · 폐기 ${ls}` : ''}`, (sk || ls) ? 'bad' : '');
+  });
+  return list;
+}
+async function showTransport(rep, id) {
+  rep.sort((a, b) => a.nid.localeCompare(b.nid));
+  const cell = o => resChips(o) || '<span class="muted">-</span>';
+  await waitAction(`<h2>의무 운송 결과</h2>
+    <div class="scroll"><table><thead><tr><th>소유자</th><th>산지</th><th>창고로</th><th>잔류</th><th>폐기</th></tr></thead><tbody>
+    ${rep.map(r => `<tr><td>${N(r.nid).name}</td><td>${esc(P[r.pid].name)}</td><td>${cell(r.shipped)}</td><td>${cell(r.stuck)}</td><td>${cell(r.lost)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">운송할 자원이 없습니다</td></tr>'}
+    </tbody></table></div>
+    <div class="btnrow"><button type="button" class="primary" id="tgo">판매 단계로</button></div>`, res => { $('#tgo').onclick = res; });
+  alive(id);
+}
+
+/* ---------- 판매 ---------- */
+async function salePhase(stat, id) {
+  watch('AI 국가들이 판매하고 있습니다.', '판매');
+  for (const n of S.nations) if (!n.human) {
+    let g = 0;
+    for (const r of RES) { g += n.wh[r] * price(n, r); n.wh[r] = 0; }
+    if (g) log(`  ${n.name} 판매 ${g}골드`);
+    n.gold += g; stat.sold[n.id] = g;
+  }
+  render();
+  const me = human();
+  await waitAction(`<h2>판매</h2>
+    <p>창고 자원 중 팔 만큼 정하세요. 남긴 자원은 이월되고, 실제로 파는 회담의 단가가 적용됩니다.</p>
+    <div class="scroll"><table><thead><tr><th>자원</th><th class="n">창고</th><th class="n">단가</th><th>판매량</th></tr></thead><tbody>
+    ${RES.map(r => `<tr><td class="r-${r}">${RK[r]}</td><td class="n">${me.wh[r]}</td><td class="n">${price(me, r)}</td><td><input type="number" id="sell-${r}" min="0" max="${me.wh[r]}" value="${me.wh[r]}" aria-label="${RK[r]} 판매량"></td></tr>`).join('')}
+    </tbody></table></div>
+    <p id="sellsum" class="num"></p>
+    <div class="btnrow"><button type="button" class="primary" id="sgo">판매하고 기본 수입 받기</button></div>`,
+    res => {
+      const calc = () => sum(RES.map(r => Math.max(0, Math.min(me.wh[r], Math.floor(+$('#sell-' + r).value || 0))) * price(me, r)));
+      const upd = () => { $('#sellsum').textContent = `판매 수입 ${calc()}골드 + 기본 수입 ${S.cfg.income}골드`; };
+      RES.forEach(r => $('#sell-' + r).oninput = upd); upd();
+      $('#sgo').onclick = () => {
+        let g = 0;
+        RES.forEach(r => { const q = Math.max(0, Math.min(me.wh[r], Math.floor(+$('#sell-' + r).value || 0))); g += q * price(me, r); me.wh[r] -= q; });
+        me.gold += g; stat.sold[me.id] = g; if (g) log(`  ${me.name} 판매 ${g}골드`);
+        res();
+      };
+    });
+  alive(id);
+  S.nations.forEach(n => { n.gold += S.cfg.income; });
+  log(`기본 수입 ${S.cfg.income}골드 지급`);
+}
+
+/* ---------- 종료 ---------- */
+function endGame() {
+  const rank = S.nations.slice().sort((a, b) => b.gold - a.gold);
+  const top = rank[0].gold, winners = rank.filter(n => n.gold === top);
+  log(`게임 종료 — ${winners.map(n => n.name).join(', ')} ${winners.length > 1 ? '공동 ' : ''}승리 (${top}골드)`, 'h');
+  setAction(`<h2>게임 종료</h2>
+    <ol>${rank.map(n => `<li><b>${n.name}</b>${n.human ? ' (나)' : ''} — ${n.gold}골드 <span class="muted">(창고 미판매 ${resChips(n.wh) || '없음'})</span></li>`).join('')}</ol>
+    <p>${winners.length > 1 ? '동점입니다. 기획서상 동점 처리는 미정입니다.' : `${winners[0].name} 승리`}</p>
+    <div class="btnrow"><button type="button" id="estats">기록 보기</button><button type="button" class="primary" id="enew">새 게임</button></div>`);
+  $('#estats').onclick = showStats; $('#enew').onclick = showSetup;
+}
+
+/* ================= AI ================= */
+function provValue(n, bundle, forBid) {
+  const rem = ROUNDS - S.round + 1;
+  const inB = q => bundle.includes(q);
+  let v = 0;
+  for (const pid of bundle) {
+    const p = P[pid];
+    const per = sum(RES.map(r => p.prod[r] > 0 ? (p.prod[r] + n.ext[r]) * price(n, r) : 0));
+    let ship = exportPath(n.id, pid, null, inB) ? 1 : anyRailToPort(pid) ? 0.5 : 0.15;
+    v += per * rem * ship * 0.6;
+    if (p.port) v += 1.3 * rem;
+    if (RAIL[pid].length >= 3) v += 0.4 * rem;
+  }
+  // 기존 영토의 막힌 산지를 뚫어 주는가
+  for (const p of S.provs) {
+    if (p.owner !== n.id || inB(p.id)) continue;
+    const per = sum(RES.map(r => prodAmount(p, r) * price(n, r)));
+    if (!per) continue;
+    if (!exportPath(n.id, p.id) && exportPath(n.id, p.id, null, inB)) v += per * rem * 0.35;
+  }
+  return v;
+}
+function goldLeader() { return S.nations.slice().sort((a, b) => b.gold - a.gold)[0]; }
+function aiBundle(chair, rev, cands) {
+  // 항구와 이어 주는 칸이면 묶어서 값을 올린다
+  const opener = cands.find(c => P[c].port !== P[rev.id].port && RAIL[rev.id].includes(c));
+  let pick = null;
+  if (opener && Math.random() < 0.7) pick = opener;
+  else if (Math.random() < 0.35) pick = cands.slice().sort((a, b) => provValue(chair, [b]) - provValue(chair, [a]))[0];
+  return pick;
+}
+function aiBid(n) {
+  const A = S.auction;
+  const reg = S.order[S.round - 1];
+  const val = provValue(n, A.bundle) * n.aggr;
+  const left = S.provs.filter(p => p.region === reg && !p.owner && !A.bundle.includes(p.id)).length;
+  const reserve = Math.min(avail(n) * 0.35, left * 2);
+  const cap = Math.min(val, avail(n) - reserve);
+  const step = S.cfg.minRaise + (Math.random() < 0.25 ? 1 : 0);
+  const next = A.bid + step;
+  if (next <= cap) return next;
+  if (A.bid + S.cfg.minRaise <= cap) return A.bid + S.cfg.minRaise;
+  return null;
+}
+function aiTech(n) {
+  const rem = ROUNDS - S.round + 1;
+  for (let guard = 0; guard < 6; guard++) {
+    const reserve = S.round < ROUNDS ? 6 : 0;
+    let best = null;
+    for (const r of RES) {
+      const units = sum(S.provs.filter(p => p.owner === n.id).map(p => prodAmount(p, r))) + n.wh[r];
+      const cp = techCost(n, 'proc', r);
+      if (cp !== null) { const g = units * rem * 0.85; if (g > cp * 1.15 && (!best || g - cp > best.gain)) best = { kind: 'proc', r, gain: g - cp, cost: cp }; }
+      const cnt = S.provs.filter(p => p.owner === n.id && p.prod[r] > 0).length;
+      const ce = techCost(n, 'ext', r);
+      if (ce !== null) { const g = cnt * price(n, r) * rem * 0.7; if (g > ce * 1.15 && (!best || g - ce > best.gain)) best = { kind: 'ext', r, gain: g - ce, cost: ce }; }
+    }
+    if (!best || avail(n) - best.cost < reserve) break;
+    buyTech(n, best.kind, best.r);
+  }
+}
+// 막힌 자원의 가치 (projected 포함)
+function blockedEntries(n, extraRights, okExtra) {
+  const list = stockList(phaseBefore('produce')).filter(s => s.nid === n.id);
+  let blocked = 0, freed = 0;
+  const cache = {};
+  for (const s of list) {
+    const base = cache[s.pid] ??= !!exportPath(n.id, s.pid);
+    if (base) continue;
+    const v = s.qty * price(n, s.res);
+    blocked += v;
+    if ((extraRights || okExtra) && exportPath(n.id, s.pid, extraRights, okExtra)) freed += v;
+  }
+  return { blocked, freed };
+}
+function aiPassagePlan(o) {
+  const { blocked } = blockedEntries(o);
+  if (!blocked) return null;
+  const others = S.nations.filter(n => n.id !== o.id).map(n => n.id);
+  let best = null;
+  for (let m = 1; m < (1 << others.length); m++) {
+    const subset = others.filter((_, i) => m & (1 << i));
+    const { freed } = blockedEntries(o, null, q => P[q].owner && subset.includes(P[q].owner));
+    if (freed <= 0) continue;
+    const score = freed - subset.length * 2.5;
+    if (score > 0 && (!best || score > best.score)) best = { subset, value: freed, score };
+  }
+  return best;
+}
+function aiAsk(g, o, share) {
+  if (Math.random() < 0.12) return null; // 정치적 거절
+  const lead = goldLeader().id === o.id;
+  return Math.max(1, Math.ceil(share * 0.22 + (lead ? 2 : 0)));
+}
+
+/* ================= 거래 ================= */
+const emptySide = () => ({ gold: 0, res: { wood: 0, rubber: 0, gem: 0 }, all: false, provs: [], prod: [] });
+let T = null;
+function openTrade(prefill) {
+  if (!S || S.preview || S.phase === 'end') return;
+  const ais = S.nations.filter(n => !n.human);
+  T = { partner: (prefill && prefill.partner) || ais[0].id, give: emptySide(), get: emptySide(), dur: 0, result: '' };
+  drawTrade();
+}
+function sideHtml(key, owner) {
+  const sd = T[key];
+  const provs = S.provs.filter(p => p.owner === owner.id);
+  const prodOK = phaseBefore('produce');
+  const prodItems = prodOK ? provs.flatMap(p => RES.filter(r => p.prod[r] > 0 && !S.prodRights.some(x => x.prov === p.id && x.res === r && x.round === S.round)).map(r => ({ p, r }))) : [];
+  return `<div class="side2"><h3>${key === 'give' ? '내가 주는 것' : `${owner.name}이(가) 주는 것`}</h3>
+    <div class="tline">골드 <input type="number" min="0" max="${avail(owner)}" value="${sd.gold}" id="${key}-gold" aria-label="골드"> <span class="muted">/ 가용 ${avail(owner)}</span></div>
+    <div class="tline">${RES.map(r => `<label class="r-${r}">${RK[r]} <input type="number" min="0" max="${owner.wh[r]}" value="${sd.res[r]}" id="${key}-${r}" ${owner.wh[r] ? '' : 'disabled'}></label>`).join(' ')}</div>
+    <div class="muted" style="font-size:13px">창고 보유 ${resChips(owner.wh, true)}</div>
+    <h3>철도·항구 통행권 (${owner.name} 영토)</h3>
+    <div class="tline"><button type="button" class="toggle ${sd.all ? 'on' : ''}" data-t="${key}|all">전 영토</button>
+    ${provs.map(p => `<button type="button" class="toggle ${sd.provs.includes(p.id) ? 'on' : ''}" data-t="${key}|p|${p.id}" ${sd.all ? 'disabled' : ''}>${esc(p.name)}${p.port ? ' (항구)' : ''}</button>`).join('') || '<span class="muted">영토 없음</span>'}</div>
+    <h3>이번 회담 생산권</h3>
+    <div class="tline">${prodOK ? (prodItems.map(({ p, r }) => `<button type="button" class="toggle ${sd.prod.some(x => x.prov === p.id && x.res === r) ? 'on' : ''}" data-t="${key}|q|${p.id}|${r}">${esc(p.name)} <span class="r-${r}">${RK[r]} ${prodAmount(p, r)}</span></button>`).join('') || '<span class="muted">팔 수 있는 생산권 없음</span>') : '<span class="muted">이번 회담 생산이 끝나 거래할 수 없음</span>'}</div>
+  </div>`;
+}
+function readTradeInputs() {
+  const me = human(), pa = N(T.partner);
+  [['give', me], ['get', pa]].forEach(([k, o]) => {
+    const g = $('#' + k + '-gold'); if (g) T[k].gold = Math.max(0, Math.min(avail(o), Math.floor(+g.value || 0)));
+    RES.forEach(r => { const el = $('#' + k + '-' + r); if (el) T[k].res[r] = Math.max(0, Math.min(o.wh[r], Math.floor(+el.value || 0))); });
+  });
+  const d = $('#tdur'); if (d) T.dur = +d.value;
+}
+function drawTrade() {
+  const me = human(), pa = N(T.partner);
+  const ais = S.nations.filter(n => !n.human);
+  openModal(`<h2>거래</h2>
+    <div class="tline">상대 ${ais.map(n => `<button type="button" class="toggle ${n.id === T.partner ? 'on' : ''}" data-pa="${n.id}" style="border-left:6px solid ${n.color}">${n.name}</button>`).join('')}</div>
+    <div class="trade">${sideHtml('give', me)}${sideHtml('get', pa)}</div>
+    <div class="tline" style="margin-top:10px">통행권 유효 기간 <select id="tdur">
+      <option value="0" ${T.dur === 0 ? 'selected' : ''}>이번 회담 종료까지</option>
+      <option value="1" ${T.dur === 1 ? 'selected' : ''}>다음 회담 종료까지</option>
+      <option value="9" ${T.dur === 9 ? 'selected' : ''}>게임 끝까지</option></select>
+      ${S.phase === 'sale' || S.phase === 'transport' ? '<span class="muted">이번 회담 운송은 이미 끝났습니다</span>' : ''}</div>
+    ${T.result ? `<div class="eval">${T.result}</div>` : ''}
+    <div class="btnrow" style="margin-top:12px"><button type="button" class="primary" id="tsend">제안하기</button><button type="button" id="tclose">닫기</button></div>`);
+  const body = $('#modalBody');
+  body.querySelectorAll('[data-pa]').forEach(b => b.onclick = () => { T.partner = b.dataset.pa; T.give = emptySide(); T.get = emptySide(); T.result = ''; drawTrade(); });
+  body.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+    readTradeInputs();
+    const [k, type, a, r] = b.dataset.t.split('|'); const sd = T[k];
+    if (type === 'all') { sd.all = !sd.all; if (sd.all) sd.provs = []; }
+    else if (type === 'p') sd.provs = sd.provs.includes(a) ? sd.provs.filter(x => x !== a) : sd.provs.concat(a);
+    else if (type === 'q') { const i = sd.prod.findIndex(x => x.prov === a && x.res === r); i >= 0 ? sd.prod.splice(i, 1) : sd.prod.push({ prov: a, res: r }); }
+    T.result = ''; drawTrade();
+  });
+  $('#tclose').onclick = () => { closeModal(); T = null; };
+  $('#tsend').onclick = () => { readTradeInputs(); proposeTrade(); };
+}
+function rightsFrom(sd, grantor, grantee, until) {
+  if (sd.all) return [{ grantor, grantee, scope: 'all', until }];
+  return sd.provs.map(pid => ({ grantor, grantee, scope: pid, until }));
+}
+function isEmpty(sd) { return !sd.gold && !sum(Object.values(sd.res)) && !sd.all && !sd.provs.length && !sd.prod.length; }
+function rightsValue(n, rights) {
+  if (!rights.length) return 0;
+  const { freed } = blockedEntries(n, rights);
+  const until = rights[0].until;
+  const extra = Math.max(0, Math.min(until, ROUNDS) - S.round);
+  // 이후 회담 가치는 현재 보유 산지 생산력으로 대략 추정
+  let future = 0;
+  if (extra) {
+    for (const p of S.provs) {
+      const holder = p.owner; if (holder !== n.id) continue;
+      if (!exportPath(n.id, p.id) && exportPath(n.id, p.id, rights)) future += sum(RES.map(r => prodAmount(p, r) * price(n, r)));
+    }
+  }
+  const nowOk = phaseBefore('transport') ? freed : 0;
+  return nowOk + future * extra * 0.6;
+}
+function prodValue(n, items, extraRights) {
+  return sum(items.map(({ prov, res }) => {
+    const q = prodAmount(P[prov], res);
+    return q * price(n, res) * (exportPath(n.id, prov, extraRights) ? 1 : 0.3);
+  }));
+}
+function evalForAI(ai, me) {
+  const until = T.dur === 9 ? ROUNDS : S.round + T.dur;
+  const rIn = rightsFrom(T.give, me.id, ai.id, until);  // AI가 받는 권리
+  const rOut = rightsFrom(T.get, ai.id, me.id, until);  // AI가 주는 권리
+  const recv = T.give.gold + sum(RES.map(r => T.give.res[r] * price(ai, r) * 0.9)) + rightsValue(ai, rIn) + prodValue(ai, T.give.prod, rIn) * 0.9;
+  const helpMe = rightsValue(me, rOut);
+  const give = T.get.gold + sum(RES.map(r => T.get.res[r] * price(ai, r))) + (rOut.length ? 1 + 0.35 * helpMe : 0) + prodValue(ai, T.get.prod);
+  const lead = goldLeader().id === me.id;
+  const margin = 0.5 + (lead ? 1.5 : 0) + give * 0.05;
+  return { recv, give, margin, ok: recv - give >= margin, rIn, rOut, lead };
+}
+function proposeTrade() {
+  const me = human(), ai = N(T.partner);
+  if (isEmpty(T.give) && isEmpty(T.get)) { T.result = '주고받을 것을 고르세요.'; drawTrade(); return; }
+  // 잔액·권리 재확인
+  if (T.give.gold > avail(me) || T.get.gold > avail(ai)) { T.result = '가용 골드가 부족합니다 (입찰액은 묶여 있습니다).'; drawTrade(); return; }
+  if (RES.some(r => T.give.res[r] > me.wh[r] || T.get.res[r] > ai.wh[r])) { T.result = '창고 자원이 부족합니다.'; drawTrade(); return; }
+  const dup = T.give.prod.concat(T.get.prod).some(x => S.prodRights.some(y => y.prov === x.prov && y.res === x.res && y.round === S.round));
+  if (dup) { T.result = '이미 팔린 생산권이 포함되어 있습니다.'; drawTrade(); return; }
+  const e = evalForAI(ai, me);
+  const detail = `${ai.name} 평가 — 받는 가치 ${r1(e.recv)} · 주는 가치 ${r1(e.give)} · 요구 이익 ${r1(e.margin)}${e.lead ? ' (선두 견제)' : ''}`;
+  if (!e.ok) { T.result = `<b>${ai.name}이(가) 거절했습니다.</b><br><span class="muted">${detail}</span>`; log(`  ${ai.name}이(가) 당신의 거래 제안을 거절`, 'bad'); drawTrade(); return; }
+  // 실행
+  me.gold -= T.give.gold; ai.gold += T.give.gold; ai.gold -= T.get.gold; me.gold += T.get.gold;
+  RES.forEach(r => { me.wh[r] -= T.give.res[r]; ai.wh[r] += T.give.res[r]; ai.wh[r] -= T.get.res[r]; me.wh[r] += T.get.res[r]; });
+  e.rIn.concat(e.rOut).forEach(r => S.rights.push({ ...r, id: S.rightSeq++ }));
+  T.give.prod.forEach(x => S.prodRights.push({ ...x, round: S.round, seller: me.id, buyer: ai.id }));
+  T.get.prod.forEach(x => S.prodRights.push({ ...x, round: S.round, seller: ai.id, buyer: me.id }));
+  log(`  거래 성립: 나 ↔ ${ai.name} (${describeTrade()})`);
+  T.result = `<b>${ai.name}이(가) 수락했습니다.</b><br><span class="muted">${detail}</span>`;
+  T.give = emptySide(); T.get = emptySide();
+  render(); drawTrade();
+}
+function describeTrade() {
+  const d = (sd, owner) => {
+    const a = [];
+    if (sd.gold) a.push(`${sd.gold}골드`);
+    RES.forEach(r => sd.res[r] && a.push(`${RK[r]} ${sd.res[r]}`));
+    if (sd.all) a.push(`${owner} 전역 통행권`);
+    sd.provs.forEach(p => a.push(`${P[p].name} 통행권`));
+    sd.prod.forEach(x => a.push(`${P[x.prov].name} ${RK[x.res]} 생산권`));
+    return a.join(', ') || '없음';
+  };
+  return `줌: ${d(T.give, human().name)} / 받음: ${d(T.get, N(T.partner).name)}`;
+}
+
+/* ================= 기록·규칙·설정 ================= */
+function showStats() {
+  if (!S || S.preview) return;
+  const ns = S.nations;
+  const rows = S.stats.map(s => `<tr><td>${s.round}</td><td>${s.region}</td><td class="n">${s.auctions}</td>
+    ${ns.map(n => `<td class="n">${s.goldAfter[n.id] ?? '-'}</td>`).join('')}
+    ${ns.map(n => `<td class="n">${(s.stuck[n.id] || 0) + (s.discarded[n.id] || 0)}</td>`).join('')}
+    <td class="n">${s.ms ? Math.round(s.ms / 1000) + '초' : '진행 중'}</td></tr>`).join('');
+  openModal(`<h2>테스트 기록</h2>
+    <p class="muted">기획서의 조정 지표: 경매 후 남은 골드, 수출 실패량(산지 잔류+폐기), 구획당 소요 시간.</p>
+    <div class="scroll"><table><thead><tr><th>회담</th><th>구획</th><th class="n">경매</th>
+    ${ns.map(n => `<th class="n">${n.short} 경매후</th>`).join('')}${ns.map(n => `<th class="n">${n.short} 실패</th>`).join('')}<th class="n">시간</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="9" class="muted">아직 기록이 없습니다</td></tr>'}</tbody></table></div>
+    <h3>현재 골드</h3>
+    <div>${ns.map(n => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><span style="width:5em">${n.name}</span><span style="height:18px;background:${n.color};width:${Math.max(2, n.gold / Math.max(1, ...ns.map(x => x.gold)) * 70)}%;border-radius:4px"></span><b class="num">${n.gold}</b></div>`).join('')}</div>
+    <div class="btnrow" style="margin-top:12px"><button type="button" id="scopy">기록 복사 (CSV)</button><button type="button" class="primary" id="sclose">닫기</button></div>`);
+  $('#sclose').onclick = closeModal;
+  $('#scopy').onclick = async () => {
+    const head = ['회담', '구획', '경매수', ...ns.map(n => n.name + '_경매후골드'), ...ns.map(n => n.name + '_수출실패'), '소요초'];
+    const csv = [head.join(',')].concat(S.stats.map(s => [s.round, s.region, s.auctions, ...ns.map(n => s.goldAfter[n.id] ?? ''), ...ns.map(n => (s.stuck[n.id] || 0) + (s.discarded[n.id] || 0)), s.ms ? Math.round(s.ms / 1000) : ''].join(','))).join('\n');
+    try { await navigator.clipboard.writeText(csv); $('#scopy').textContent = '복사됨'; } catch { $('#scopy').textContent = '복사 실패'; }
+  };
+}
+function showRules() {
+  openModal(`<div class="rules"><h2>규칙 요약</h2>
+    <p>영국·프랑스·독일·포르투갈 중 한 나라를 맡아 여섯 차례 회담 뒤 골드가 가장 많으면 승리합니다. 나머지 나라는 AI가 맡습니다.</p>
+    <h3>한 회담의 순서</h3>
+    <ol><li><b>프로빈스 경매</b> — 현재 구획의 미소유 프로빈스 하나가 무작위로 공개되고, 의장은 변을 공유하는 미소유 프로빈스 하나를 묶을 수 있습니다. 시작가 0, 의장도 입찰 가능, 최고 입찰자가 묶음 전체를 얻습니다. 아무도 입찰하지 않으면 의장이 무료로 가져갑니다. 의장은 매 경매마다 다음 나라로 넘어갑니다.</li>
+    <li><b>기술 업그레이드</b> — 채취(생산 +1), 가공(단가 +1). 이번 회담부터 적용.</li>
+    <li><b>협상</b> — 컴퓨터판에서 생산·운송 전에 둔 거래 시간입니다. AI끼리, 또는 AI가 당신에게 통행권을 사려고 제안합니다.</li>
+    <li><b>자원 생산</b> — 생산권을 판 물량은 산지에서 구매자 소유가 됩니다.</li>
+    <li><b>의무 운송</b> — 철도가 이어지고 소유나 계약으로 경로 전체와 항구를 쓸 수 있으면 기존 재고와 신규 생산분을 모두 창고로 보냅니다. 그 뒤 남은 산지 재고에 자원별 보관 한도를 적용합니다.</li>
+    <li><b>판매와 기본 수입</b> — 창고에서 원하는 만큼 팔고 나머지는 이월합니다.</li></ol>
+    <h3>거래</h3>
+    <p>상단 [거래]로 언제든(입찰 중에도) AI와 골드, 창고 자원, 철도·항구 통행권(전 영토 또는 특정 프로빈스, 기간 지정), 이번 회담 생산권을 주고받을 수 있습니다. AI는 받는 가치와 주는 가치를 계산해 수락 여부를 정하며, 그 계산을 보여 줍니다. 최고 입찰액은 묶여 있어 거래에 쓸 수 없습니다.</p>
+    <h3>테스트판에서 임시로 정한 세칙</h3>
+    <ul><li>입찰은 순서대로 돌며, 포기한 나라는 그 경매에서 빠집니다. 한 나라만 남으면 낙찰. 최소 호가 ${S ? S.cfg.minRaise : 1}골드.</li>
+    <li>미소유 프로빈스는 통과할 수 없습니다(설정에서 변경 가능).</li>
+    <li>보관 한도를 넘으면 신규 생산분부터, 그중 생산권 구매자 몫부터 폐기합니다.</li>
+    <li>통행권은 해당 프로빈스의 철도 통과와 항구 사용을 함께 허락합니다. 출발 산지도 통과 대상입니다.</li>
+    <li>동점 처리는 기획서대로 미정이며 공동 승리로 표시합니다.</li></ul>
+    <h3>지도 읽기</h3>
+    <p>실제 아프리카 해안선 위의 육각형 하나가 프로빈스(110곳)입니다. 굵은 선이 구획 경계, 칸 중심을 잇는 궤도선이 철도입니다. 모든 칸이 철도로 항구까지 이어지지만, 칸마다 철도 연결은 1~2개뿐이라 노선이 길게 한 줄로 이어집니다, 닻 표시가 항구입니다. 칸 안 숫자는 회담당 생산량(목=목재, 고=고무, 보=보석)이고, 소유국은 칸 테두리 색과 위쪽 글자로 표시됩니다. 보관 한도와 철도 연결은 칸을 누르면 아래 정보창에 나옵니다.</p>
+    <div class="btnrow"><button type="button" class="primary" id="rclose">닫기</button></div></div>`);
+  $('#rclose').onclick = closeModal;
+}
+function showSetup() {
+  let pick = 'UK', count = 4, speed = 250;
+  const c = JSON.parse(JSON.stringify(DEFAULT_CFG));
+  const draw = () => {
+    openModal(`<h2>아프리카 회담 · 새 게임</h2>
+      <p>맡을 국가를 고르세요. 나머지는 AI가 맡습니다.</p>
+      <div class="picker">${NATIONS.map(n => `<button type="button" data-n="${n.id}" class="${n.id === pick ? 'on' : ''}" style="--c:${n.color}">${n.name}</button>`).join('')}</div>
+      <div class="tline" style="margin-top:12px">인원 <button type="button" class="toggle ${count === 4 ? 'on' : ''}" data-c="4">4인</button><button type="button" class="toggle ${count === 3 ? 'on' : ''}" data-c="3">3인</button>
+      &nbsp; AI 속도 ${[[600, '느리게'], [250, '보통'], [80, '빠르게'], [0, '즉시']].map(([v, l]) => `<button type="button" class="toggle ${speed === v ? 'on' : ''}" data-s="${v}">${l}</button>`).join('')}</div>
+      <details style="margin-top:10px"><summary>경제 수치 조정 (테스트용)</summary>
+      <div class="cfg" style="margin-top:8px">
+        <label>시작 골드 <input type="number" id="c-start" value="${c.startGold}" min="0"></label>
+        <label>기본 수입 <input type="number" id="c-inc" value="${c.income}" min="0"></label>
+        ${RES.map(r => `<label>${RK[r]} 단가 <input type="number" id="c-p-${r}" value="${c.price[r]}" min="0"></label>`).join('')}
+        <label>최소 호가 <input type="number" id="c-min" value="${c.minRaise}" min="1"></label>
+        <label>보관 한도 기본값 <input type="number" id="c-cap" value="${c.capBase}" min="0"></label>
+        <label>가공 비용 (쉼표) <input type="text" id="c-proc" value="${c.procCost.join(',')}" style="width:7em;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px"></label>
+        <label>채취 비용 (쉼표) <input type="text" id="c-ext" value="${c.extCost.join(',')}" style="width:7em;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px"></label>
+        <label>미소유 지역 통과 허용 <input type="checkbox" id="c-pass" ${c.unownedPassable ? 'checked' : ''}></label>
+      </div><p class="muted" style="font-size:13px">보관 한도 = 기본값 + 그 프로빈스의 총생산량 (최소 3)</p></details>
+      <div class="btnrow" style="margin-top:14px"><button type="button" class="primary" id="go">게임 시작</button>${S && !S.preview ? '<button type="button" id="cancel">취소</button>' : ''}</div>`);
+    const body = $('#modalBody');
+    const read = () => {
+      const g = (id, d) => { const v = Math.floor(+$('#' + id).value); return Number.isFinite(v) ? v : d; };
+      c.startGold = g('c-start', 30); c.income = g('c-inc', 5); c.minRaise = Math.max(1, g('c-min', 1)); c.capBase = g('c-cap', 2);
+      RES.forEach(r => c.price[r] = g('c-p-' + r, c.price[r]));
+      const arr = (id, d) => { const a = $('#' + id).value.split(',').map(x => Math.floor(+x)).filter(x => Number.isFinite(x) && x >= 0); return a.length ? a : d; };
+      c.procCost = arr('c-proc', c.procCost); c.extCost = arr('c-ext', c.extCost);
+      c.unownedPassable = $('#c-pass').checked;
+    };
+    body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { read(); pick = b.dataset.n; draw(); });
+    body.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { read(); count = +b.dataset.c; draw(); });
+    body.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { read(); speed = +b.dataset.s; draw(); });
+    $('#go').onclick = () => { read(); closeModal(); newGame(c, pick, count, speed); };
+    const cc = $('#cancel'); if (cc) cc.onclick = closeModal;
+  };
+  draw();
+}
+
+$('#btnTrade').onclick = () => openTrade();
+$('#btnStats').onclick = showStats;
+$('#btnRules').onclick = showRules;
+$('#btnNew').onclick = showSetup;
+
+// 빈 지도로 먼저 그린 뒤 설정 창을 띄운다
+S = { cfg: DEFAULT_CFG, round: 0, phase: 'auction', order: REGIONS.map(r => r.id), nations: NATIONS.map(n => ({ ...n, human: n.id === 'UK', gold: DEFAULT_CFG.startGold, wh: { wood: 0, rubber: 0, gem: 0 }, ext: { wood: 0, rubber: 0, gem: 0 }, proc: { wood: 0, rubber: 0, gem: 0 } })),
+  provs: makeProvs(DEFAULT_CFG),
+  stocks: {}, rights: [], prodRights: [], chair: null, auction: null, sel: null, viewer: 'UK', highlight: [], log: [], stats: [], preview: true };
+P = Object.fromEntries(S.provs.map(p => [p.id, p]));
+render();
+setAction('<h2>준비</h2><p>새 게임 창에서 국가를 고르세요.</p>');
+showSetup();
+}
+
+</script>
+</body>
+</html>

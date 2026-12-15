@@ -27,3 +27,7 @@
 pip install numpy pillow opencv-python-headless scipy
 python3 tools/make_map.py tools/africa-silhouette.png map-data.js
 ```
+
+## 계정 없는 사람에게 테스트 맡기기
+- **파일 하나로 보내기:** `africa-conference.html`은 게임 전체를 묶은 단일 파일입니다. 받은 사람이 브라우저로 열기만 하면 됩니다(서버·설치 불필요). 코드를 고친 뒤에는 `python3 tools/build_single.py`로 다시 만드세요.
+- **링크로 공유하기 (GitHub Pages):** 저장소 Settings → Pages → Build and deployment에서 *Deploy from a branch*, 브랜치와 `/ (root)`를 고르고 저장하면 `https://tagml1229-obb.github.io/africa/` 주소로 누구나 열 수 있습니다.
