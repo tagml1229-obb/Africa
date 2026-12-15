@@ -303,6 +303,7 @@ $('#map').addEventListener('click', e => {
 });
 
 /* ================= 대기와 모달 ================= */
+function watch(msg, title = '프로빈스 경매') { setAction(`<h2>${title}</h2><p>${msg}</p><p class="muted">AI 차례입니다. 거래는 상단 [거래]에서 언제든 열 수 있습니다.</p>`); }
 function setAction(html) { $('#action').innerHTML = html; }
 function waitAction(html, bind) {
   return new Promise(res => { setAction(html); bind(res); });
@@ -356,6 +357,7 @@ async function auctionPhase(stat, id) {
     const rev = pool[rnd(pool.length)];
     S.auction = { rev: rev.id, bundle: [rev.id], high: null, bid: 0, chair: chair.id, cands: [] };
     S.sel = rev.id;
+    watch(`의장 ${chair.name}이(가) <b>${esc(rev.name)}</b>을(를) 공개했습니다.`);
     log(`의장 ${chair.name}: ${rev.name} 공개`);
     render(); await pause(); alive(id);
     const cands = ADJ[rev.id].filter(q => P[q].region === reg && !P[q].owner);
@@ -404,6 +406,7 @@ async function bidding(id) {
     if (active.size === 1 && A.high && active.has(A.high)) break;
     const p = S.nations[i % n]; i++;
     if (!active.has(p.id) || p.id === A.high) continue;
+    if (!p.human) watch(`${bundleSummary(A.bundle)}<br>현재 최고 <b>${A.bid}골드</b> (${A.high ? nm(A.high) : '입찰 없음'}) · ${p.name} 차례`);
     const d = p.human ? await humanBid(p, active) : aiBid(p);
     alive(id);
     if (d === null) { active.delete(p.id); log(`  ${p.name} 포기`); }
@@ -482,6 +485,7 @@ async function techPhase(id) {
 
 /* ---------- 협상 ---------- */
 async function negotiatePhase(id) {
+  watch('AI 국가들이 통행권을 협상하고 있습니다.', '협상');
   const me = human();
   const ais = shuffle(S.nations.filter(n => !n.human));
   for (const o of ais) {
@@ -599,6 +603,7 @@ async function showTransport(rep, id) {
 
 /* ---------- 판매 ---------- */
 async function salePhase(stat, id) {
+  watch('AI 국가들이 판매하고 있습니다.', '판매');
   for (const n of S.nations) if (!n.human) {
     let g = 0;
     for (const r of RES) { g += n.wh[r] * price(n, r); n.wh[r] = 0; }

@@ -50,7 +50,7 @@ main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);gap:0
 .regionbar span.cur{background:#f1ead9;color:#1d1a16;font-weight:700}
 .regionbar span.next{outline:2px dashed #f1ead9a0}
 .regionbar span.done{opacity:.45;text-decoration:line-through}
-.mapwrap{flex:1;display:flex;justify-content:center}
+.mapwrap{display:flex;justify-content:center;align-items:flex-start}
 #map{width:100%;max-width:720px;height:auto;display:block}
 #map .cell{cursor:pointer}
 #map text{pointer-events:none}
