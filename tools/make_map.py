@@ -4,6 +4,7 @@
 필요: numpy, pillow, opencv-python-headless
 """
 import sys, json, math
+from collections import Counter
 import numpy as np
 import cv2
 from PIL import Image
@@ -185,61 +186,83 @@ for k in keys:
     provs.append({'id': 'p%d' % idx[k], 'name': name, 'region': reg, 'x': round(cx, 1), 'y': round(cy, 1),
                   'prod': prod, 'port': bool(port and coastal), 'desert': bool(desert), 'coastal': coastal})
 
-# 철도: 실제 노선을 본뜬 간선만 놓는다. 지명 경유지 사이를 최단 경로로 잇고(사막은 비싸게), 이미 놓인 선로는 싸게 재사용
-RAIL_LINES = [
-    ['모가도르', '중부 아틀라스', '오랑', '알제', '튀니스'], ['탕헤르', '중부 아틀라스'],
-    ['알렉산드리아', '룩소르', '아스완', '하르툼', '수드'], ['수아킨', '하르툼', '코르도판', '다르푸르'],
-    ['다카르', '바마코', '니아메'], ['생루이', '다카르'], ['황금 해안', '모시'], ['상아 해안', '바마코'],
-    ['라고스', '카노', '소코토'], ['니제르 삼각주', '아다마와'],
-    ['두알라', '아다마와', '차드 호수'], ['콩고 하구', '콰일루', '카사이', '카탕가'], ['콩고 하구', '상가', '콩고 분지', '적도 삼림', '우엘레'],
-    ['지부티', '아비시니아 고원'], ['마사와', '아비시니아 고원'],
-    ['잔지바르', '탕가니카'], ['잔지바르', '케냐 고원', '우간다', '이투리'],
-    ['케이프', '그리콸란드', '오렌지 자유국', '트란스발', '마타벨레', '잠베지', '카탄가 남부', '카탕가'],
-    ['로렌수마르케스', '트란스발'], ['소팔라', '마쇼날란드', '마타벨레'], ['벵겔라', '비에 고원', '카탄가 남부'],
-    ['포트엘리자베스', '오렌지 자유국'], ['트란스케이', '트란스발'], ['모잠비크', '니아살란드'],
-    ['루안다', '콰일루'], ['타나나리브', '툴레아르'],
-]
-import heapq
-byname = {}
-for k in keys:
-    byname.setdefault(assign[k][0], k)
-railset = set()
-def route(a, b):
-    dist, prev, pq = {a: 0}, {}, [(0, a)]
-    while pq:
-        d, k = heapq.heappop(pq)
-        if k == b: break
-        if d > dist[k]: continue
-        for n in nbrs(*k):
-            if n not in cells: continue
-            e = tuple(sorted((idx[k], idx[n])))
-            c = 0.35 if e in railset else (5 if provs[idx[n]]['desert'] else 1)
-            if d + c < dist.get(n, 1e9):
-                dist[n] = d + c; prev[n] = k; heapq.heappush(pq, (d + c, n))
-    path, k = [b], b
-    while k != a:
-        k = prev[k]; path.append(k)
-    return path
-missing = set()
-for line in RAIL_LINES:
-    pts_ = [byname.get(n) for n in line]
-    for n, k in zip(line, pts_):
-        if k is None: missing.add(n)
-    pts_ = [k for k in pts_ if k is not None]
-    for a, b in zip(pts_, pts_[1:]):
-        path = route(a, b)
-        for x, y in zip(path, path[1:]):
-            railset.add(tuple(sorted((idx[x], idx[y]))))
-print('rail waypoints missing', missing)
+# 철도: 모든 칸이 철도로 항구에 닿되, 칸마다 철도 연결은 1~2개만 둔다.
+# 몇몇 항구에서 노선을 출발시켜 끝을 한 칸씩 늘려 가며 모든 칸을 덮는다(경로 덮개).
+# 더 붙일 곳이 없는 칸만 예외로 기존 노선 중간에 잇는다(그 칸이 갈림길, 연결 3개).
+import random
+ports_k = [k for k in keys if provs[idx[k]]['port']]
+land = set(keys)
+def nb_land(k):
+    return [n for n in nbrs(*k) if n in land]
+
+def build(rng):
+    seeds = rng.sample(ports_k, 11)
+    deg = {k: 0 for k in keys}
+    assigned = set(seeds)
+    rails = set()
+    tips = list(seeds)                 # 늘릴 수 있는 노선 끝
+    junctions = 0
+    while len(assigned) < len(keys):
+        cand = [(t, u) for t in tips if deg[t] < 2 for u in nb_land(t) if u not in assigned]
+        if cand:
+            # 사막보다 생산 칸, 그리고 무작위
+            t, u = rng.choice(cand)
+            rails.add(tuple(sorted((idx[t], idx[u])))); deg[t] += 1; deg[u] += 1
+            assigned.add(u); tips.append(u)
+            if deg[t] >= 2: tips.remove(t)
+            continue
+        free_ports = [k for k in ports_k if k not in assigned]
+        orphan = [u for u in keys if u not in assigned and any(n in assigned for n in nb_land(u))]
+        if orphan:
+            u = rng.choice(orphan)
+            t = min((n for n in nb_land(u) if n in assigned), key=lambda n: deg[n])
+            if deg[t] >= 2: junctions += 1
+            rails.add(tuple(sorted((idx[t], idx[u])))); deg[t] += 1; deg[u] += 1
+            assigned.add(u); tips.append(u)
+        elif free_ports:
+            p = rng.choice(free_ports); assigned.add(p); tips.append(p)
+        else:
+            break
+    return rails, deg, junctions
+
+def comps(rails):
+    g = {i: [] for i in range(len(keys))}
+    for a, b in rails: g[a].append(b); g[b].append(a)
+    seen, out = set(), []
+    for i in g:
+        if i in seen: continue
+        st, c = [i], []
+        seen.add(i)
+        while st:
+            x = st.pop(); c.append(x)
+            for y in g[x]:
+                if y not in seen: seen.add(y); st.append(y)
+        out.append(c)
+    return out
+
+best = None
+for trial in range(400):
+    rng = random.Random(trial)
+    rails, deg, junc = build(rng)
+    cs = comps(rails)
+    # 모든 덩어리에 항구가 있어야 한다
+    if any(not any(provs[i]['port'] for i in c) for c in cs):
+        continue
+    sizes = sorted(len(c) for c in cs)
+    # 갈림길은 적게, 노선 길이는 고르게(너무 짧은 노선 감점)
+    score = junc * 3 + sum(1 for x in sizes if x < 4) * 2 + np.std(sizes) * 0.3
+    if best is None or score < best[0]:
+        best = (score, trial, rails, deg, junc, sizes)
+score, trial, railset, deg, junc, sizes = best
+print('rail seed', trial, 'junctions', junc, 'lines', len(sizes), sizes)
+print('degree histogram', Counter(deg.values()) if False else sorted(Counter(deg.values()).items()))
 
 edges = []
 for k in keys:
     for n in nbrs(*k):
         if n in cells and idx[n] > idx[k]:
             edges.append([provs[idx[k]]['id'], provs[idx[n]]['id'], 1 if (idx[k], idx[n]) in railset else 0])
-onrail = {e for ed in railset for e in ed}
-print('rails', len(railset), 'of', len(edges), '· provinces on rail', len(onrail))
-print('productive off-rail non-port', [p['name'] for i, p in enumerate(provs) if i not in onrail and p['prod'] and not p['port']])
+print('rails', len(railset), 'of', len(edges))
 
 from collections import Counter
 print('provinces', len(provs), Counter(p['region'] for p in provs))
