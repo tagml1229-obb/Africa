@@ -27,7 +27,7 @@ const DEFAULT_CFG = {
   minRaise: 1, capBase: 2, unownedPassable: false,
 };
 const ROUNDS = 6;
-const PH_ORDER = ['auction', 'tech', 'negotiate', 'produce', 'transport', 'sale', 'end'];
+const PH_ORDER = ['event', 'auction', 'tech', 'negotiate', 'produce', 'transport', 'sale', 'end'];
 
 /* ================= 유틸 ================= */
 const $ = s => document.querySelector(s);
@@ -42,14 +42,27 @@ const r1 = x => Math.round(x * 10) / 10;
 const HR = MAP.R;
 const ADJ = {}, RAIL = {};
 MAP.provs.forEach(p => { ADJ[p.id] = []; RAIL[p.id] = []; });
-MAP.edges.forEach(([a, b, rail]) => {
-  ADJ[a].push(b); ADJ[b].push(a);
-  if (rail) { RAIL[a].push(b); RAIL[b].push(a); }
+MAP.edges.forEach(([a, b]) => { ADJ[a].push(b); ADJ[b].push(a); });
+// 판마다 생성한 철도로 RAIL을 다시 채운다
+function setRails(edges) {
+  for (const k in RAIL) RAIL[k] = [];
+  edges.forEach(([a, b]) => { RAIL[a].push(b); RAIL[b].push(a); });
+}
+const makeProvs = (cfg, gen) => MAP.provs.map(d => {
+  const prod = { ...gen.prod[d.id] };
+  return {
+    id: d.id, name: d.name, region: d.region, x: d.x, y: d.y, prod, port: gen.ports.has(d.id), coastal: d.coastal, desert: d.desert, owner: null,
+    cap: Math.max(3, cfg.capBase + sum(Object.values(prod))),
+  };
 });
-const makeProvs = cfg => MAP.provs.map(d => ({
-  id: d.id, name: d.name, region: d.region, x: d.x, y: d.y, prod: { ...d.prod }, port: d.port, desert: d.desert, owner: null,
-  cap: Math.max(3, cfg.capBase + sum(Object.values(d.prod))),
-}));
+const provByName = name => S.provs.find(p => p.name === name);
+const curRegion = () => S.round && S.round <= ROUNDS ? S.order[S.round - 1] : null;
+// 지도 공개: 지금 회담까지 열린 구획만 철도·항구·산출량이 보인다
+const revealed = reg => !S.preview && S.order.indexOf(reg) < S.round;
+const ev = id => S.event && S.event.id === id;
+const isPort = pid => P[pid].port || (ev('landing') && P[pid].coastal && P[pid].region === curRegion());
+const railBlocked = (a, b) => ev('resistance') && ((S.event.blocked[0] === a && S.event.blocked[1] === b) || (S.event.blocked[0] === b && S.event.blocked[1] === a));
+const railNb = q => RAIL[q].filter(nb => !railBlocked(q, nb));
 const hexPts = (x, y, r) => [0, 1, 2, 3, 4, 5].map(k => { const a = Math.PI / 180 * (60 * k - 90); return `${r1(x + r * Math.cos(a))},${r1(y + r * Math.sin(a))}`; }).join(' ');
 
 /* ================= 상태 ================= */
@@ -57,12 +70,14 @@ let S = null, P = {}, gameId = 0;
 const N = id => S.nations.find(n => n.id === id);
 const human = () => S.nations.find(n => n.human);
 const nm = id => id ? N(id).name : '미소유';
-const price = (n, res) => S.cfg.price[res] + n.proc[res];
+const price = (n, res) => S.cfg.price[res] + n.proc[res] + (res === 'wood' && S.event && S.event.id === 'boom' ? 2 : 0);
 const phaseBefore = ph => PH_ORDER.indexOf(S.phase) < PH_ORDER.indexOf(ph);
 const avail = n => n.gold - (S.auction && S.auction.high === n.id ? S.auction.bid : 0);
 
-function newGame(cfg, humanId, count, speed) {
+function newGame(cfg, humanId, count, speed, seed) {
   gameId++;
+  const gen = MapGen.generate(seed);
+  setRails(gen.rails);
   let defs = NATIONS.slice();
   if (count === 3) {
     const drop = humanId === 'PT' ? 'DE' : 'PT';
@@ -76,9 +91,10 @@ function newGame(cfg, humanId, count, speed) {
       wh: { wood: 0, rubber: 0, gem: 0 }, ext: { wood: 0, rubber: 0, gem: 0 }, proc: { wood: 0, rubber: 0, gem: 0 },
       aggr: 0.85 + Math.random() * 0.35,
     })),
-    provs: makeProvs(cfg),
+    provs: makeProvs(cfg, gen), seed, railEdges: gen.rails,
     stocks: {}, rights: [], prodRights: [], chair: 0, auction: null,
     sel: null, viewer: humanId, highlight: [], log: [], stats: [], rightSeq: 1,
+    event: null, fashoda: null, deck: shuffle(COMMON_EVENTS.slice()), specialUsed: [],
   };
   S.chair = rnd(S.nations.length);
   P = Object.fromEntries(S.provs.map(p => [p.id, p]));
@@ -105,7 +121,9 @@ function stockList(withProjected) {
 }
 function prodAmount(p, res) {
   if (!p.owner || !(p.prod[res] > 0)) return 0;
-  return p.prod[res] + N(p.owner).ext[res];
+  if (ev('malaria') && S.event.targets.includes(p.id)) return 0;
+  const dia = ev('diamond') && res === 'gem' && p.region === 'S' ? 1 : 0;
+  return p.prod[res] + N(p.owner).ext[res] + dia;
 }
 function prodHolder(pid, res) {
   const pr = S.prodRights.find(x => x.prov === pid && x.res === res && x.round === S.round);
@@ -127,7 +145,10 @@ function hasRight(grantor, grantee, pid, extra) {
 function canUse(nid, pid, extra) {
   const o = P[pid].owner;
   if (!o) return S.cfg.unownedPassable;
-  return o === nid || hasRight(o, nid, pid, extra);
+  if (o === nid) return true;
+  if (S.fashoda === nid && P[pid].region === 'L') return true;
+  if (ev('suez') && (S.event.free || S.event.access.includes(nid))) return true;
+  return hasRight(o, nid, pid, extra);
 }
 // 소유·계약으로 갈 수 있는 경로 (없으면 null). okExtra(q): 추가로 통과 가능하다고 가정할 칸
 function exportPath(nid, pid, extraRights, okExtra) {
@@ -136,8 +157,8 @@ function exportPath(nid, pid, extraRights, okExtra) {
   const prev = { [pid]: null }, queue = [pid];
   while (queue.length) {
     const q = queue.shift();
-    if (P[q].port) { const path = []; let x = q; while (x) { path.unshift(x); x = prev[x]; } return path; }
-    for (const nb of RAIL[q]) if (!(nb in prev) && ok(nb)) { prev[nb] = q; queue.push(nb); }
+    if (isPort(q)) { const path = []; let x = q; while (x) { path.unshift(x); x = prev[x]; } return path; }
+    for (const nb of railNb(q)) if (!(nb in prev) && ok(nb)) { prev[nb] = q; queue.push(nb); }
   }
   return null;
 }
@@ -147,18 +168,18 @@ function blockedRoute(nid, pid) {
   const dist = { [pid]: cost(pid) }, prev = { [pid]: null }, dq = [pid];
   while (dq.length) {
     const q = dq.shift();
-    for (const nb of RAIL[q]) {
+    for (const nb of railNb(q)) {
       const d = dist[q] + cost(nb);
       if (!(nb in dist) || d < dist[nb]) { dist[nb] = d; prev[nb] = q; cost(nb) ? dq.push(nb) : dq.unshift(nb); }
     }
   }
   let best = null;
-  for (const q in dist) if (P[q].port && (best === null || dist[q] < dist[best])) best = q;
+  for (const q in dist) if (isPort(q) && (best === null || dist[q] < dist[best])) best = q;
   if (!best) return null;
   const path = []; let x = best; while (x) { path.unshift(x); x = prev[x]; }
   return { path, blockers: path.filter(q => !canUse(nid, q)) };
 }
-function anyRailToPort(pid) { return !!exportPath('__', pid, null, () => true); }
+function anyRailToPort(pid) { return !!exportPath('__', pid, null, q => revealed(P[q].region)); }
 
 /* ================= 로그와 렌더 ================= */
 function log(msg, cls) {
@@ -171,15 +192,15 @@ const resChips = (o, zero) => RES.filter(r => zero || o[r] > 0).map(r => `<span 
 
 function render() {
   if (!S) return;
-  renderStatus(); renderSteps(); renderRegionBar(); renderInfo(); renderMap(); renderLedger();
+  renderStatus(); renderSteps(); renderEventBar(); renderRegionBar(); renderInfo(); renderMap(); renderLedger();
 }
 function renderStatus() {
-  const ph = { auction: '프로빈스 경매', tech: '기술 업그레이드', negotiate: '협상', produce: '자원 생산', transport: '의무 운송', sale: '판매와 기본 수입', end: '게임 종료' }[S.phase];
+  const ph = { event: '지도·이벤트 공개', auction: '프로빈스 경매', tech: '기술 업그레이드', negotiate: '협상', produce: '자원 생산', transport: '의무 운송', sale: '판매와 기본 수입', end: '게임 종료' }[S.phase];
   const cur = S.round ? REG[S.order[S.round - 1]].name : '';
   const nxt = S.order[S.round] ? REG[S.order[S.round]].name : '없음';
-  $('#status').textContent = S.phase === 'end' ? '게임 종료' : `제${S.round}회담 · ${cur} · ${ph} · 다음 예고: ${nxt}`;
+  $('#status').textContent = S.phase === 'end' ? `게임 종료 · 지도 #${S.seed}` : `제${S.round}회담 · ${cur} · ${ph} · 다음 예고: ${nxt}${S.seed ? ` · 지도 #${S.seed}` : ''}`;
 }
-const STEPS = [['auction', '경매'], ['tech', '기술'], ['negotiate', '협상'], ['produce', '생산'], ['transport', '운송'], ['sale', '판매']];
+const STEPS = [['event', '이벤트'], ['auction', '경매'], ['tech', '기술'], ['negotiate', '협상'], ['produce', '생산'], ['transport', '운송'], ['sale', '판매']];
 function renderSteps() {
   const i = PH_ORDER.indexOf(S.phase);
   $('#steps').innerHTML = S.preview ? '' : STEPS.map(([k, l], j) => `<span class="${k === S.phase ? 'cur' : j < i ? 'done' : ''}">${l}</span>`).join('');
@@ -257,7 +278,8 @@ function renderMap() {
   let cells = '', grid = '', regionL = '', terr = '', focus = '', rails = '', labels = '', names = '';
   for (const p of S.provs) {
     const dim = curReg && p.region !== curReg && !p.owner;
-    const fill = p.owner ? NFILL[p.owner] : REG[p.region].tint;
+    const fog = !revealed(p.region);
+    const fill = p.owner ? NFILL[p.owner] : fog ? '#b9b1a1' : REG[p.region].tint;
     cells += `<polygon class="cell" data-id="${p.id}" points="${hexPts(p.x, p.y, HR + 0.7)}" fill="${fill}" fill-opacity="${dim ? 0.45 : 1}"/>`;
     SIDES[p.id].forEach((sd, k) => {
       const q = sd.nb ? P[sd.nb] : null;
@@ -277,16 +299,22 @@ function renderMap() {
   }
   // 철도: 칸 중심끼리 잇는 노선
   let ties = '', lines = '';
-  for (const [a, b, rail] of MAP.edges) {
-    if (!rail) continue;
+  let blockedMark = '';
+  for (const [a, b] of S.railEdges || []) {
     const pa = P[a], pb = P[b];
+    if (!revealed(pa.region) && !revealed(pb.region)) continue;
+    if (railBlocked(a, b)) {
+      const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+      blockedMark += `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="#c62828" stroke-width="3" stroke-dasharray="4 3" pointer-events="none"/><path d="M${mx - 6},${my - 6}L${mx + 6},${my + 6}M${mx + 6},${my - 6}L${mx - 6},${my + 6}" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M${mx - 6},${my - 6}L${mx + 6},${my + 6}M${mx + 6},${my - 6}L${mx - 6},${my + 6}" stroke="#c62828" stroke-width="3.2" stroke-linecap="round" pointer-events="none"/>`;
+      continue;
+    }
     ties += `M${pa.x},${pa.y}L${pb.x},${pb.y}`;
   }
   rails = `<path d="${ties}" stroke="#fffaf0" stroke-opacity=".75" stroke-width="7" stroke-linecap="round" fill="none" pointer-events="none"/>
     <path d="${ties}" stroke="#3b2a19" stroke-width="5" stroke-dasharray="1.2 3.2" fill="none" pointer-events="none"/>
     <path d="${ties}" stroke="#3b2a19" stroke-width="1.6" stroke-linecap="round" fill="none" pointer-events="none"/>`;
-  for (const p of S.provs) if (RAIL[p.id].length) lines += `<circle cx="${p.x}" cy="${p.y}" r="2.6" fill="#3b2a19" pointer-events="none"/>`;
-  rails += lines;
+  for (const p of S.provs) if (RAIL[p.id].length && revealed(p.region)) lines += `<circle cx="${p.x}" cy="${p.y}" r="2.6" fill="#3b2a19" pointer-events="none"/>`;
+  rails += lines + blockedMark;
   // 영토 이름 (3칸 이상 덩어리)
   for (const t of territories()) {
     if (t.ids.length < 3) continue;
@@ -301,9 +329,12 @@ function renderMap() {
   }
   for (const p of S.provs) {
     const t = (y, size, fill, body, w = 700) => `<text x="${p.x}" y="${r1(y)}" text-anchor="middle" font-size="${size}" font-weight="${w}" fill="${fill}" stroke="#fffaf3" stroke-width="2.6" paint-order="stroke" pointer-events="none">${body}</text>`;
+    if (!revealed(p.region)) { labels += t(p.y + 3, 9, '#5f584c', esc(p.name.length > 6 ? p.name.slice(0, 6) + '…' : p.name), 500); continue; }
     labels += t(p.y - 2, 9.5, '#1d1a16', esc(p.name.length > 6 ? p.name.slice(0, 6) + '…' : p.name));
+    if (ev('malaria') && S.event.targets.includes(p.id)) labels += `<g transform="translate(${r1(p.x - 15)},${r1(p.y - 17)})" pointer-events="none"><circle r="6.5" fill="#c62828" stroke="#fff" stroke-width="1"/><path d="M0 -3.5v7M-3.5 0h7" stroke="#fff" stroke-width="2"/></g>`;
+    if (!p.port && isPort(p.id)) labels += `<g transform="translate(${r1(p.x)},${r1(p.y - 17)})" pointer-events="none"><circle r="6.2" fill="#e07b00" stroke="#fff" stroke-width="1"/><path d="M0 -3.6v7M-2.4 -1.4h4.8M-3.2 1.3q3.2 3.8 6.4 0" stroke="#fff" stroke-width="1.15" fill="none" stroke-linecap="round"/></g>`;
     const pr = RES.filter(r => p.prod[r] > 0);
-    labels += pr.length ? t(p.y + 10.5, 10.5, '#1d1a16', pr.map(r => `<tspan fill="${RCOL[r]}">${RS[r]}${p.prod[r]}</tspan>`).join(' ')) : (p.desert ? t(p.y + 10, 8, '#7a6c57', '사막', 500) : '');
+    labels += pr.length ? t(p.y + 10.5, 10.5, '#1d1a16', pr.map(r => `<tspan fill="${RCOL[r]}">${RS[r]}${p.prod[r]}${r === 'gem' && ev('diamond') && p.region === 'S' ? '+1' : ''}</tspan>`).join(' ')) : (p.desert ? t(p.y + 10, 8, '#7a6c57', '사막', 500) : '');
     if (p.port) labels += `<g transform="translate(${r1(p.x)},${r1(p.y - 17)})" pointer-events="none"><circle r="6.2" fill="#123a52" stroke="#fff" stroke-width="1"/><path d="M0 -3.6v7M-2.4 -1.4h4.8M-3.2 1.3q3.2 3.8 6.4 0" stroke="#fff" stroke-width="1.15" fill="none" stroke-linecap="round"/></g>`;
     const sp = S.stocks[p.id];
     if (sp) {
@@ -348,6 +379,12 @@ function renderInfo() {
   const box = $('#info');
   if (!S.sel) { box.hidden = true; box.innerHTML = ''; S.highlight = []; return; }
   box.hidden = false;
+  if (!revealed(P[S.sel].region)) {
+    S.highlight = [];
+    box.innerHTML = `<button type="button" class="small close" id="infoX">닫기</button><h3>${esc(P[S.sel].name)} <span class="muted" style="font-size:14px;font-weight:400">${REG[P[S.sel].region].name}</span></h3><p class="muted">아직 공개되지 않은 구획입니다. 이 구획의 회담이 시작될 때 철도·항구·산출량이 공개됩니다.</p>`;
+    $('#infoX').onclick = () => { S.sel = null; render(); };
+    return;
+  }
   const p = P[S.sel];
   const sp = S.stocks[p.id] || {};
   const stocks = Object.keys(sp).map(nid => {
@@ -404,8 +441,8 @@ function renderInfo() {
     const id = e.target.dataset && e.target.dataset.id;
     if (!id || drag || !S) { tip.hidden = true; return; }
     const p = P[id];
-    const prod = RES.filter(r => p.prod[r]).map(r => `<span class="r-${r}">${RK[r]} ${p.prod[r]}</span>`).join(' ') || (p.desert ? '사막' : '생산 없음');
-    tip.innerHTML = `<b>${esc(p.name)}</b> <span class="muted">${REG[p.region].name}</span><br>${p.owner ? `<span style="color:${N(p.owner).color};font-weight:700">${nm(p.owner)}</span>` : '미소유'} · ${prod}${p.port ? ' · 항구' : ''}`;
+    const prod = !revealed(p.region) ? '미공개 구획' : RES.filter(r => p.prod[r]).map(r => `<span class="r-${r}">${RK[r]} ${p.prod[r]}</span>`).join(' ') || (p.desert ? '사막' : '생산 없음');
+    tip.innerHTML = `<b>${esc(p.name)}</b> <span class="muted">${REG[p.region].name}</span><br>${p.owner ? `<span style="color:${N(p.owner).color};font-weight:700">${nm(p.owner)}</span>` : '미소유'} · ${prod}${revealed(p.region) && isPort(p.id) ? ' · 항구' : ''}`;
     const box = $('.mapwrap').getBoundingClientRect();
     tip.style.left = Math.min(e.clientX - box.left + 14, box.width - 200) + 'px';
     tip.style.top = (e.clientY - box.top + 14) + 'px';
@@ -447,16 +484,22 @@ async function run(id) {
       S.nations.forEach(n => { stat.stuck[n.id] = 0; stat.discarded[n.id] = 0; stat.sold[n.id] = 0; });
       S.stats.push(stat);
       log(`제${S.round}회담 · ${REG[reg].name} (다음: ${S.order[S.round] ? REG[S.order[S.round]].name : '없음'})`, 'h');
-      S.phase = 'auction'; focusRegion(reg); render();
+      S.phase = 'event'; focusRegion(reg); render();
+      log(`지도 공개: ${REG[reg].name}의 철도·항구·산출량`);
+      await eventPhase(stat, id);
+      S.phase = 'auction'; render();
       await auctionPhase(stat, id);
+      afterAuctionEvents();
       S.nations.forEach(n => { stat.goldAfter[n.id] = n.gold; });
       S.phase = 'tech'; render(); await techPhase(id);
       S.phase = 'negotiate'; render(); await negotiatePhase(id);
       S.phase = 'produce'; produce(); render();
       S.phase = 'transport'; const rep = transport(stat); render(); await showTransport(rep, id);
       S.phase = 'sale'; render(); await salePhase(stat, id);
+      endOfRoundEvents();
       stat.ms = Date.now() - t0;
       S.rights = S.rights.filter(r => r.until > S.round);
+      S.event = null;
       render();
     }
     S.round = ROUNDS; S.phase = 'end'; render(); endGame();
@@ -515,7 +558,7 @@ function humanBundle(rev, cands) {
 
 async function bidding(id) {
   const A = S.auction, n = S.nations.length;
-  const active = new Set(S.nations.map(x => x.id));
+  const active = new Set(S.nations.map(x => x.id).filter(x => !(A.exclude || []).includes(x)));
   let i = (S.chair + 1) % n;
   while (true) {
     if (active.size === 0) break;
@@ -603,6 +646,12 @@ async function techPhase(id) {
 async function negotiatePhase(id) {
   watch('AI 국가들이 통행권을 협상하고 있습니다.', '협상');
   const me = human();
+  if (ev('suez') && !S.event.free && S.event.owner) {
+    for (const o of S.nations) if (!o.human && !S.event.access.includes(o.id) && avail(o) >= 5) {
+      const { freed } = blockedEntries(o, null, q => !!P[q].owner);
+      if (freed >= 6) buySuez(o);
+    }
+  }
   const ais = shuffle(S.nations.filter(n => !n.human));
   for (const o of ais) {
     const plan = aiPassagePlan(o);
@@ -763,6 +812,204 @@ function endGame() {
   $('#estats').onclick = showStats; $('#enew').onclick = showSetup;
 }
 
+/* ================= 회담 이벤트 ================= */
+const COMMON_EVENTS = ['landing', 'bankrupt', 'resistance', 'machine', 'boom', 'malaria', 'debt', 'suez', 'desert', 'cession'];
+const SPECIAL_EVENTS = { N: 'agadir', L: 'fashoda', S: 'diamond' };
+const EVENT_INFO = {
+  landing: ['임시 선착장', '이번 회담 동안 현재 구획의 모든 해안 프로빈스가 항구로 기능한다. 다른 나라가 이용할 때는 일반 항구와 같은 통행권 규칙을 적용한다.'],
+  bankrupt: ['식민회사 부도', '골드가 가장 많은 나라가 자원이 산출되는 자기 프로빈스 하나를 골라 나머지 나라에게 경매한다. 낙찰대금은 매도자가 받는다.'],
+  resistance: ['원주민 저항', '현재 구획의 철도 한 구간을 이번 회담 동안 쓸 수 없다. 다른 경로가 있으면 우회할 수 있다.'],
+  machine: ['새로운 추출기계', '모든 나라의 고무 채취 기술이 영구히 1단계 오른다. 이미 최대 단계였던 나라는 대신 10골드를 받는다.'],
+  boom: ['건설 붐', '이번 회담 동안 목재 판매가격이 개당 2골드 오른다. 창고에 비축한 목재도 이번 회담에 팔면 인상된 단가를 받는다.'],
+  malaria: ['극심한 말라리아', '지정된 프로빈스는 이번 회담에 자원을 생산하지 않는다. 산지의 기존 재고는 경로가 있으면 평소처럼 반출한다.'],
+  debt: ['외교부채', '골드가 가장 적은 나라는 이번 회담 동안 골드가 가장 많은 나라의 철도와 항구를 무료로 이용한다. 제3국 시설은 따로 확보해야 한다.'],
+  suez: ['수에즈 운하 개통', '알렉산드리아 소유자는 이번 회담 동안 모든 나라의 철도와 항구를 이용한다. 다른 나라도 소유자에게 5골드를 한 번 내면 같은 권리를 얻고, 소유자는 거절할 수 없다. 시작 시 알렉산드리아가 미소유면 이번 회담 동안 모두 무료로 이용한다.'],
+  desert: ['사막의 전설', '회담 종료 시 보유한 사막 프로빈스 1개당 1골드를 받는다. 이번 회담에 낙찰받은 사막도 포함한다.'],
+  cession: ['식민지 양도', '프로빈스가 가장 적은 나라는 가장 많은 나라의 프로빈스 하나를 지목해 양도받을 수 있다. 산출량의 3배(항구는 6배) 골드를 기존 소유자에게 지급한다.'],
+  agadir: ['아가디르 위기', '회담 종료 시 북아프리카 프로빈스 수를 비교해 단독 1위는 10골드, 공동 1위는 각자 5골드를 받는다.'],
+  fashoda: ['파쇼다 대치', '이번 회담의 경매가 끝난 직후 수드 소유자는 남은 회담 동안 나일 분지의 모든 철도와 항구를 자유롭게 이용한다.'],
+  diamond: ['다이아몬드 탐사권', '이번 회담의 생산 단계에 남아프리카의 보석 산지마다 보석 산출량이 1개씩 늘어난다.'],
+};
+const uniqueBy = (f, dir) => {
+  const vals = S.nations.map(f), best = dir > 0 ? Math.max(...vals) : Math.min(...vals);
+  const who = S.nations.filter((n, i) => vals[i] === best);
+  return who.length === 1 ? who[0] : null;
+};
+const provCount = n => S.provs.filter(p => p.owner === n.id).length;
+const baseOut = p => sum(Object.values(p.prod));
+const cessionCost = p => baseOut(p) * (p.port ? 6 : 3);
+
+// 이벤트 시작 시 대상 결정. 조건이 안 맞으면 null → 카드를 버리고 다시 뽑는다
+const EVENT_SETUP = {
+  landing: () => ({}),
+  bankrupt: () => {
+    const r = uniqueBy(n => n.gold, 1);
+    if (!r || !S.provs.some(p => p.owner === r.id && baseOut(p) > 0)) return null;
+    return { seller: r.id };
+  },
+  resistance: () => {
+    const reg = curRegion();
+    const list = S.railEdges.filter(([a, b]) => P[a].region === reg && P[b].region === reg);
+    return list.length ? { blocked: list[rnd(list.length)] } : null;
+  },
+  machine: () => {
+    const maxed = [];
+    S.nations.forEach(n => { if (n.ext.rubber >= S.cfg.extCost.length) { n.gold += 10; maxed.push(n.id); } else n.ext.rubber++; });
+    return { maxed };
+  },
+  boom: () => ({}),
+  malaria: () => {
+    const reg = curRegion();
+    const cands = shuffle(S.provs.filter(p => baseOut(p) > 0 && (p.region === reg || p.owner)));
+    return cands.length ? { targets: cands.slice(0, 2).map(p => p.id) } : null;
+  },
+  debt: () => {
+    const poor = uniqueBy(n => n.gold, -1), rich = uniqueBy(n => n.gold, 1);
+    if (!poor || !rich || poor === rich) return null;
+    S.rights.push({ id: S.rightSeq++, grantor: rich.id, grantee: poor.id, scope: 'all', until: S.round, event: true });
+    return { poor: poor.id, rich: rich.id };
+  },
+  suez: () => {
+    const ale = provByName('알렉산드리아');
+    const owner = ale ? ale.owner : null;
+    return { owner, free: !owner, access: owner ? [owner] : [] };
+  },
+  desert: () => ({}),
+  cession: () => {
+    const few = uniqueBy(provCount, -1), most = uniqueBy(provCount, 1);
+    if (!few || !most || few === most) return null;
+    return { few: few.id, most: most.id };
+  },
+  agadir: () => ({}),
+  fashoda: () => (provByName('수드') ? {} : null),
+  diamond: () => ({}),
+};
+function eventTargets() {
+  const e = S.event; if (!e) return '';
+  switch (e.id) {
+    case 'bankrupt': return `매도국: <b>${nm(e.seller)}</b>`;
+    case 'resistance': return `막힌 구간: <b>${esc(P[e.blocked[0]].name)} – ${esc(P[e.blocked[1]].name)}</b>`;
+    case 'machine': return e.maxed.length ? `10골드 대신 받은 나라: ${e.maxed.map(nm).join(', ')}` : '모든 나라 고무 채취 +1';
+    case 'malaria': return `생산 중단: <b>${e.targets.map(t => esc(P[t].name)).join(', ')}</b>`;
+    case 'debt': return `<b>${nm(e.poor)}</b>이(가) <b>${nm(e.rich)}</b>의 철도·항구를 무료 이용`;
+    case 'suez': return e.free ? '알렉산드리아 미소유 → 이번 회담 모두 무료 이용' : `알렉산드리아 소유: <b>${nm(e.owner)}</b> · 권리 보유: ${e.access.map(nm).join(', ')}`;
+    case 'cession': return `양수 후보: <b>${nm(e.few)}</b> ← 보유 최다: <b>${nm(e.most)}</b>`;
+    case 'fashoda': return S.fashoda ? `나일 분지 자유 이용: <b>${nm(S.fashoda)}</b>` : '경매 후 수드 소유자 확인';
+    default: return '';
+  }
+}
+function renderEventBar() {
+  const box = $('#eventbar'); if (!box) return;
+  const e = S.event;
+  const fash = S.fashoda && !ev('fashoda') ? `<div class="muted" style="font-size:13px">파쇼다 대치: ${nm(S.fashoda)}이(가) 나일 분지 철도·항구 자유 이용 중</div>` : '';
+  if (!e) { box.hidden = !fash; box.innerHTML = fash; return; }
+  const [name, text] = EVENT_INFO[e.id];
+  const me = human();
+  const canSuez = e.id === 'suez' && !e.free && e.owner && !e.access.includes(me.id) && phaseBefore('transport');
+  box.hidden = false;
+  box.innerHTML = `<div class="evhead"><span class="evtag">이번 회담 이벤트</span><b>${name}</b></div><div class="evtext">${text}</div>${eventTargets() ? `<div class="evtarget">${eventTargets()}</div>` : ''}${canSuez ? `<button type="button" class="small" id="suezBuy" ${avail(me) < 5 ? 'disabled' : ''}>5골드 내고 수에즈 권리 얻기</button>` : ''}${fash}`;
+  const b = $('#suezBuy'); if (b) b.onclick = () => { buySuez(me); render(); };
+}
+function buySuez(n) {
+  const e = S.event; if (!ev('suez') || e.free || !e.owner || e.access.includes(n.id) || avail(n) < 5) return;
+  n.gold -= 5; N(e.owner).gold += 5; e.access.push(n.id);
+  log(`  수에즈: ${n.name} → ${nm(e.owner)} 5골드, 이번 회담 모든 철도·항구 이용`);
+}
+async function eventPhase(stat, id) {
+  const reg = curRegion();
+  watch(`${REG[reg].name}의 철도·항구·산출량이 공개되었습니다. 이번 회담 이벤트를 뽑습니다.`, '지도·이벤트 공개');
+  while (true) {
+    const pool = S.deck.slice();
+    if (SPECIAL_EVENTS[reg] && !S.specialUsed.includes(reg)) pool.push(SPECIAL_EVENTS[reg]);
+    if (!pool.length) { S.event = null; log('이벤트 카드가 남지 않음'); break; }
+    // 테스트용: window.__forceEvents 에 카드 id를 넣으면 그 순서대로 우선 뽑는다
+    const forced = (window.__forceEvents || []).find(c => pool.includes(c));
+    const card = forced || pool[rnd(pool.length)];
+    if (forced) window.__forceEvents.splice(window.__forceEvents.indexOf(forced), 1);
+    if (Object.values(SPECIAL_EVENTS).includes(card)) S.specialUsed.push(reg); else S.deck.splice(S.deck.indexOf(card), 1);
+    const data = EVENT_SETUP[card]();
+    if (!data) { log(`  이벤트 '${EVENT_INFO[card][0]}' 대상 조건 불충족 → 버리고 다시 뽑음`); continue; }
+    S.event = { id: card, ...data };
+    stat.event = EVENT_INFO[card][0];
+    log(`이벤트: ${EVENT_INFO[card][0]}`);
+    break;
+  }
+  render();
+  if (S.event) {
+    const [name, text] = EVENT_INFO[S.event.id];
+    await askModal(`<div class="evcard"><span class="evtag">제${S.round}회담 이벤트</span><h2>${name}</h2><p>${text}</p>${eventTargets() ? `<p class="evtarget">${eventTargets()}</p>` : ''}</div>`, [{ label: '확인', value: true, primary: true }]);
+    alive(id);
+    if (ev('bankrupt')) await bankruptSale(id);
+    if (ev('cession')) await cessionPick(id);
+    render();
+  }
+}
+async function bankruptSale(id) {
+  const seller = N(S.event.seller);
+  const cands = S.provs.filter(p => p.owner === seller.id && baseOut(p) > 0);
+  let pid;
+  if (seller.human) {
+    pid = await new Promise(res => {
+      const done = v => { S.pickHandler = null; res(v); };
+      S.pickHandler = q => { if (cands.some(p => p.id === q)) { done(q); return true; } return false; };
+      setAction(`<h2>식민회사 부도</h2><p>골드가 가장 많은 당신이 산출 프로빈스 하나를 팔아야 합니다. 나머지 나라가 경매하고 낙찰대금은 당신이 받습니다.</p>
+        <div class="btnrow">${cands.map(p => `<button type="button" data-q="${p.id}">${esc(P[p.id].name)} (${resChips(p.prod)}${p.port ? ', 항구' : ''})</button>`).join('')}</div>`);
+      $('#action').querySelectorAll('[data-q]').forEach(b => b.onclick = () => done(b.dataset.q));
+    });
+  } else pid = cands.sort((a, b) => provValue(seller, [a.id]) - provValue(seller, [b.id]))[0].id;
+  alive(id);
+  S.auction = { rev: pid, bundle: [pid], high: null, bid: 0, chair: seller.id, cands: [], exclude: [seller.id] };
+  S.sel = pid;
+  log(`  식민회사 부도: ${seller.name}이(가) ${P[pid].name} 매각`);
+  render();
+  await bidding(id);
+  const A = S.auction;
+  if (A.high) { N(A.high).gold -= A.bid; seller.gold += A.bid; P[pid].owner = A.high; log(`  ${nm(A.high)} 낙찰 ${A.bid}골드 → ${seller.name} 수령`); }
+  else log(`  입찰 없음 → 매각 무산, ${seller.name}이(가) 계속 보유`);
+  S.auction = null; S.sel = null; render();
+}
+async function cessionPick(id) {
+  const few = N(S.event.few), most = N(S.event.most);
+  const cands = S.provs.filter(p => p.owner === most.id);
+  let pid = null;
+  if (few.human) {
+    pid = await waitAction(`<h2>식민지 양도</h2><p>프로빈스가 가장 적은 당신은 ${most.name}의 프로빈스 하나를 양도받을 수 있습니다. 산출량×3(항구는 ×6) 골드를 ${most.name}에게 냅니다.</p>
+      <div class="btnrow">${cands.map(p => `<button type="button" data-q="${p.id}" ${cessionCost(p) > avail(few) ? 'disabled' : ''}>${esc(p.name)} · ${cessionCost(p)}골드</button>`).join('')}</div>
+      <div class="btnrow"><button type="button" id="cskip">양도받지 않음</button><span class="muted">보유 ${few.gold}골드</span></div>`,
+      res => { $('#action').querySelectorAll('[data-q]').forEach(b => b.onclick = () => res(b.dataset.q)); $('#cskip').onclick = () => res(null); });
+  } else {
+    let best = null;
+    for (const p of cands) {
+      const c = cessionCost(p); if (c > avail(few)) continue;
+      const gain = provValue(few, [p.id]) - c;
+      if (gain > 0 && (!best || gain > best.gain)) best = { id: p.id, gain };
+    }
+    pid = best && best.id;
+  }
+  alive(id);
+  if (!pid) { log(`  식민지 양도: ${few.name}이(가) 양도받지 않음`); return; }
+  const c = cessionCost(P[pid]);
+  few.gold -= c; most.gold += c; P[pid].owner = few.id;
+  log(`  식민지 양도: ${P[pid].name} ${most.name} → ${few.name} (${c}골드)`);
+}
+function afterAuctionEvents() {
+  if (ev('fashoda')) {
+    const s = provByName('수드');
+    S.fashoda = s && s.owner;
+    if (S.fashoda) log(`  파쇼다 대치: ${nm(S.fashoda)}이(가) 남은 회담 동안 나일 분지 철도·항구 자유 이용`);
+  }
+}
+function endOfRoundEvents() {
+  if (ev('desert')) S.nations.forEach(n => { const k = S.provs.filter(p => p.owner === n.id && p.desert).length; if (k) { n.gold += k; log(`  사막의 전설: ${n.name} 사막 ${k}곳 → ${k}골드`); } });
+  if (ev('agadir')) {
+    const cnt = S.nations.map(n => S.provs.filter(p => p.owner === n.id && p.region === 'N').length);
+    const top = Math.max(...cnt), who = S.nations.filter((n, i) => cnt[i] === top);
+    const g = who.length === 1 ? 10 : 5;
+    who.forEach(n => n.gold += g);
+    log(`  아가디르 위기: ${who.map(n => n.name).join(', ')} ${who.length === 1 ? '단독' : '공동'} 1위(${top}곳) → 각 ${g}골드`);
+  }
+}
+
 /* ================= AI ================= */
 function provValue(n, bundle, forBid) {
   const rem = ROUNDS - S.round + 1;
@@ -773,7 +1020,7 @@ function provValue(n, bundle, forBid) {
     const per = sum(RES.map(r => p.prod[r] > 0 ? (p.prod[r] + n.ext[r]) * price(n, r) : 0));
     let ship = exportPath(n.id, pid, null, inB) ? 1 : anyRailToPort(pid) ? 0.5 : 0.15;
     v += per * rem * ship * 0.6;
-    if (p.port) v += 1.3 * rem;
+    if (isPort(pid)) v += 1.3 * rem;
     if (RAIL[pid].length >= 3) v += 0.4 * rem;
   }
   // 기존 영토의 막힌 산지를 뚫어 주는가
@@ -788,7 +1035,7 @@ function provValue(n, bundle, forBid) {
 function goldLeader() { return S.nations.slice().sort((a, b) => b.gold - a.gold)[0]; }
 function aiBundle(chair, rev, cands) {
   // 항구와 이어 주는 칸이면 묶어서 값을 올린다
-  const opener = cands.find(c => P[c].port !== P[rev.id].port && RAIL[rev.id].includes(c));
+  const opener = cands.find(c => isPort(c) !== isPort(rev.id) && railNb(rev.id).includes(c));
   let pick = null;
   if (opener && Math.random() < 0.7) pick = opener;
   else if (Math.random() < 0.35) pick = cands.slice().sort((a, b) => provValue(chair, [b]) - provValue(chair, [a]))[0];
@@ -994,13 +1241,13 @@ function describeTrade() {
 function showStats() {
   if (!S || S.preview) return;
   const ns = S.nations;
-  const rows = S.stats.map(s => `<tr><td>${s.round}</td><td>${s.region}</td><td class="n">${s.auctions}</td>
+  const rows = S.stats.map(s => `<tr><td>${s.round}</td><td>${s.region}</td><td>${s.event || '-'}</td><td class="n">${s.auctions}</td>
     ${ns.map(n => `<td class="n">${s.goldAfter[n.id] ?? '-'}</td>`).join('')}
     ${ns.map(n => `<td class="n">${(s.stuck[n.id] || 0) + (s.discarded[n.id] || 0)}</td>`).join('')}
     <td class="n">${s.ms ? Math.round(s.ms / 1000) + '초' : '진행 중'}</td></tr>`).join('');
   openModal(`<h2>테스트 기록</h2>
     <p class="muted">기획서의 조정 지표: 경매 후 남은 골드, 수출 실패량(산지 잔류+폐기), 구획당 소요 시간.</p>
-    <div class="scroll"><table><thead><tr><th>회담</th><th>구획</th><th class="n">경매</th>
+    <div class="scroll"><table><thead><tr><th>회담</th><th>구획</th><th>이벤트</th><th class="n">경매</th>
     ${ns.map(n => `<th class="n">${n.short} 경매후</th>`).join('')}${ns.map(n => `<th class="n">${n.short} 실패</th>`).join('')}<th class="n">시간</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="9" class="muted">아직 기록이 없습니다</td></tr>'}</tbody></table></div>
     <h3>현재 골드</h3>
@@ -1008,8 +1255,8 @@ function showStats() {
     <div class="btnrow" style="margin-top:12px"><button type="button" id="scopy">기록 복사 (CSV)</button><button type="button" class="primary" id="sclose">닫기</button></div>`);
   $('#sclose').onclick = closeModal;
   $('#scopy').onclick = async () => {
-    const head = ['회담', '구획', '경매수', ...ns.map(n => n.name + '_경매후골드'), ...ns.map(n => n.name + '_수출실패'), '소요초'];
-    const csv = [head.join(',')].concat(S.stats.map(s => [s.round, s.region, s.auctions, ...ns.map(n => s.goldAfter[n.id] ?? ''), ...ns.map(n => (s.stuck[n.id] || 0) + (s.discarded[n.id] || 0)), s.ms ? Math.round(s.ms / 1000) : ''].join(','))).join('\n');
+    const head = ['지도번호', '회담', '구획', '이벤트', '경매수', ...ns.map(n => n.name + '_경매후골드'), ...ns.map(n => n.name + '_수출실패'), '소요초'];
+    const csv = [head.join(',')].concat(S.stats.map(s => [S.seed, s.round, s.region, s.event || '', s.auctions, ...ns.map(n => s.goldAfter[n.id] ?? ''), ...ns.map(n => (s.stuck[n.id] || 0) + (s.discarded[n.id] || 0)), s.ms ? Math.round(s.ms / 1000) : ''].join(','))).join('\n');
     try { await navigator.clipboard.writeText(csv); $('#scopy').textContent = '복사됨'; } catch { $('#scopy').textContent = '복사 실패'; }
   };
 }
@@ -1025,6 +1272,15 @@ function showRules() {
     <li><b>판매와 기본 수입</b> — 창고에서 원하는 만큼 팔고 나머지는 이월합니다.</li></ol>
     <h3>거래</h3>
     <p>상단 [거래]로 언제든(입찰 중에도) AI와 골드, 창고 자원, 철도·항구 통행권(전 영토 또는 특정 프로빈스, 기간 지정), 이번 회담 생산권을 주고받을 수 있습니다. AI는 받는 가치와 주는 가치를 계산해 수락 여부를 정하며, 그 계산을 보여 줍니다. 최고 입찰액은 묶여 있어 거래에 쓸 수 없습니다.</p>
+    <h3>매판 달라지는 지도</h3>
+    <p>칸의 위치·이름·구획과 사막 여부는 고정이고, 철도·항구·산출량은 게임마다 새로 만들어집니다. 완전한 무작위가 아니라 규칙을 지킵니다: 모든 칸이 철도로 항구까지 이어짐(영구 고립 없음), 철도 구간 104~116개·칸당 연결 1~4개, 항구는 해안 칸 중 28~32곳(구획마다 2곳 이상, 사막 항구 2곳 이상), 산출량 총량은 기본 지도의 ±20%. 새 게임 창의 지도 번호가 같으면 같은 지도가 나옵니다.</p>
+    <p>다음 회담의 구획명은 한 회담 앞서 공개되고, 철도·항구·산출량은 그 구획의 회담이 시작될 때(첫 경매 전) 공개됩니다. 아직 열리지 않은 구획은 회색으로 가려집니다.</p>
+    <h3>회담 이벤트</h3>
+    <p>회담마다 공용 카드 10종(임시 선착장, 식민회사 부도, 원주민 저항, 새로운 추출기계, 건설 붐, 극심한 말라리아, 외교부채, 수에즈 운하 개통, 사막의 전설, 식민지 양도)과 현재 구획의 전용 카드(북아프리카 아가디르 위기, 나일 분지 파쇼다 대치, 남아프리카 다이아몬드 탐사권) 가운데 한 장을 공개합니다. 대상은 이벤트 시작 때 정하고, 동률 등으로 대상을 정할 수 없으면 버리고 새로 뽑습니다. 쓴 카드는 다시 나오지 않습니다.</p>
+    <h3>이벤트 세칙 (기획서 미정 → 테스트판 임시 결정)</h3>
+    <ul><li>식민회사 부도: 매도국에 산출 프로빈스가 없으면 카드 교체, 아무도 입찰하지 않으면 매각 무산(매도국이 계속 보유).</li>
+    <li>극심한 말라리아: 현재 구획과 이미 소유된 칸 중 산출이 있는 칸에서 2곳을 무작위로 지정.</li>
+    <li>식민지 양도: 양도가는 기술 보너스를 뺀 기본 산출량 기준. 산출량 0인 항구는 기획서 산식대로 0골드.</li></ul>
     <h3>테스트판에서 임시로 정한 세칙</h3>
     <ul><li>입찰은 순서대로 돌며, 포기한 나라는 그 경매에서 빠집니다. 한 나라만 남으면 낙찰. 최소 호가 ${S ? S.cfg.minRaise : 1}골드.</li>
     <li>미소유 프로빈스는 통과할 수 없습니다(설정에서 변경 가능).</li>
@@ -1037,7 +1293,7 @@ function showRules() {
   $('#rclose').onclick = closeModal;
 }
 function showSetup() {
-  let pick = 'UK', count = 4, speed = 250;
+  let pick = 'UK', count = 4, speed = 250, seed = '';
   const c = JSON.parse(JSON.stringify(DEFAULT_CFG));
   const draw = () => {
     openModal(`<h2>아프리카 회담 · 새 게임</h2>
@@ -1045,6 +1301,7 @@ function showSetup() {
       <div class="picker">${NATIONS.map(n => `<button type="button" data-n="${n.id}" class="${n.id === pick ? 'on' : ''}" style="--c:${n.color}">${n.name}</button>`).join('')}</div>
       <div class="tline" style="margin-top:12px">인원 <button type="button" class="toggle ${count === 4 ? 'on' : ''}" data-c="4">4인</button><button type="button" class="toggle ${count === 3 ? 'on' : ''}" data-c="3">3인</button>
       &nbsp; AI 속도 ${[[600, '느리게'], [250, '보통'], [80, '빠르게'], [0, '즉시']].map(([v, l]) => `<button type="button" class="toggle ${speed === v ? 'on' : ''}" data-s="${v}">${l}</button>`).join('')}</div>
+      <div class="tline" style="margin-top:10px">지도 번호 <input type="number" id="c-seed" value="${seed}" placeholder="비우면 무작위" style="width:11em;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px"> <span class="muted" style="font-size:13px">같은 번호면 같은 철도·항구·산출량</span></div>
       <details style="margin-top:10px"><summary>경제 수치 조정 (테스트용)</summary>
       <div class="cfg" style="margin-top:8px">
         <label>시작 골드 <input type="number" id="c-start" value="${c.startGold}" min="0"></label>
@@ -1066,10 +1323,12 @@ function showSetup() {
       c.procCost = arr('c-proc', c.procCost); c.extCost = arr('c-ext', c.extCost);
       c.unownedPassable = $('#c-pass').checked;
     };
+    const keepSeed = () => { seed = $('#c-seed').value; };
+    body.querySelectorAll('[data-n],[data-c],[data-s]').forEach(b => b.addEventListener('click', keepSeed, true));
     body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { read(); pick = b.dataset.n; draw(); });
     body.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { read(); count = +b.dataset.c; draw(); });
     body.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { read(); speed = +b.dataset.s; draw(); });
-    $('#go').onclick = () => { read(); closeModal(); newGame(c, pick, count, speed); };
+    $('#go').onclick = () => { read(); const sv = Math.floor(+$('#c-seed').value); closeModal(); newGame(c, pick, count, speed, sv > 0 ? sv : 1 + Math.floor(Math.random() * 999999)); };
     const cc = $('#cancel'); if (cc) cc.onclick = closeModal;
   };
   draw();
@@ -1082,7 +1341,7 @@ $('#btnNew').onclick = showSetup;
 
 // 빈 지도로 먼저 그린 뒤 설정 창을 띄운다
 S = { cfg: DEFAULT_CFG, round: 0, phase: 'auction', order: REGIONS.map(r => r.id), nations: NATIONS.map(n => ({ ...n, human: n.id === 'UK', gold: DEFAULT_CFG.startGold, wh: { wood: 0, rubber: 0, gem: 0 }, ext: { wood: 0, rubber: 0, gem: 0 }, proc: { wood: 0, rubber: 0, gem: 0 } })),
-  provs: makeProvs(DEFAULT_CFG),
+  provs: makeProvs(DEFAULT_CFG, MapGen.generate(1)), railEdges: [],
   stocks: {}, rights: [], prodRights: [], chair: null, auction: null, sel: null, viewer: 'UK', highlight: [], log: [], stats: [], preview: true };
 P = Object.fromEntries(S.provs.map(p => [p.id, p]));
 render();

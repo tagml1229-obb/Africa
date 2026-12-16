@@ -64,6 +64,12 @@ main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(340px,1fr);gap:0;
 .info{position:absolute;left:10px;bottom:10px;max-width:min(420px,calc(100% - 20px));max-height:55%;overflow:auto;background:var(--panel);border-radius:12px;padding:12px 14px;font-size:14px;box-shadow:0 6px 20px #0006}
 .info[hidden]{display:none}
 .info .close{float:right;margin-left:8px}
+.eventbar{background:light-dark(#fff4dc,#3a2f1a);border:2px solid #e0a100;border-radius:12px;padding:10px 14px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.eventbar[hidden]{display:none}
+.evhead{display:flex;gap:8px;align-items:center;font-size:16px}
+.evtag{font-size:12.5px;font-weight:700;background:#e0a100;color:#1d1a16;border-radius:999px;padding:1px 8px}
+.evtarget{font-size:14px}
+.evcard h2{margin:8px 0 6px}
 .steps{display:flex;gap:4px;flex-wrap:wrap}
 .steps span{flex:1;text-align:center;font-size:13.5px;padding:6px 4px;border-radius:8px;background:light-dark(#e6dfd1,#2a3238);color:var(--muted);font-weight:500}
 .steps span.done{background:light-dark(#d4ccbb,#333c43);color:var(--ink)}
@@ -122,6 +128,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   main{display:flex;flex-direction:column}
   .side{display:contents}
   .steps{order:0;margin:12px 12px 0}
+  .eventbar{order:0;margin:12px 12px 0}
   .action{order:1;margin:12px 12px 0}
   #map{height:auto;min-height:0;aspect-ratio:713/796}
   .info{position:static;max-width:none;max-height:none;margin-top:8px;box-shadow:none}

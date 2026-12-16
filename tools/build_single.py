@@ -7,7 +7,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 html = (root / 'index.html').read_text(encoding='utf8')
 css = (root / 'style.css').read_text(encoding='utf8')
 html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + css + '\n</style>')
-for js in ['map-data.js', 'game.js']:
+for js in ['map-data.js', 'mapgen.js', 'game.js']:
     code = (root / js).read_text(encoding='utf8').replace('</script', '<\\/script')
     html = html.replace(f'<script src="{js}"></script>', '<script>\n' + code + '\n</script>')
 assert 'src="game.js"' not in html and 'href="style.css"' not in html
