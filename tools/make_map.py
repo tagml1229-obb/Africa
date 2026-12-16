@@ -309,4 +309,4 @@ miny = min(p['y'] for p in provs) - R - 6; maxy = max(p['y'] for p in provs) + R
 data = {'R': R, 'view': [round(minx), round(miny), round(maxx - minx), round(maxy - miny)],
         'outline': outline, 'provs': provs, 'edges': edges}
 with open(OUT, 'w', encoding='utf8') as f:
-    f.write('// tools/make_map.py 로 생성한 지도 데이터\nconst MAP = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
+    f.write('// tools/make_map.py 로 생성한 지도 데이터\nconst MAP = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\nif (typeof module !== \'undefined\') module.exports = MAP;\n')

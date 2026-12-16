@@ -130,6 +130,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   .steps{order:0;margin:12px 12px 0}
   .eventbar{order:0;margin:12px 12px 0}
   .action{order:1;margin:12px 12px 0}
+  .offers{order:1;margin:12px 12px 0}
   #map{height:auto;min-height:0;aspect-ratio:713/796}
   .info{position:static;max-width:none;max-height:none;margin-top:8px;box-shadow:none}
   .mapcol{order:2}
@@ -137,3 +138,16 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   .logbox{order:4;margin:0 12px 12px}
   #app>*{margin-top:12px}
 }
+
+.offers{background:var(--panel);border:2px solid #e0a100;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.offers[hidden]{display:none}
+.offer{border-top:1px solid var(--line);padding-top:8px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d1a16;color:#fff;padding:10px 16px;border-radius:10px;z-index:20;box-shadow:0 6px 18px #0006;max-width:90vw}
+.toast[hidden]{display:none}
+.conn{color:#ffb4a6;font-weight:700;font-size:14px}
+.home{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.home section{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.home h3{margin-top:0}
+.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:10px 0}
+.seat{border:1px solid var(--line);border-left:8px solid var(--c);border-radius:10px;padding:10px 12px}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}

@@ -7,10 +7,10 @@ root = pathlib.Path(__file__).resolve().parent.parent
 html = (root / 'index.html').read_text(encoding='utf8')
 css = (root / 'style.css').read_text(encoding='utf8')
 html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + css + '\n</style>')
-for js in ['map-data.js', 'mapgen.js', 'game.js']:
+for js in ['map-data.js', 'mapgen.js', 'engine.js', 'client.js']:
     code = (root / js).read_text(encoding='utf8').replace('</script', '<\\/script')
     html = html.replace(f'<script src="{js}"></script>', '<script>\n' + code + '\n</script>')
-assert 'src="game.js"' not in html and 'href="style.css"' not in html
+assert 'src="client.js"' not in html and 'href="style.css"' not in html
 out = root / 'africa-conference.html'
 out.write_text(html, encoding='utf8')
 print(out, len(html.encode('utf8')) // 1024, 'KB')

@@ -149,3 +149,4 @@ const MapGen = (() => {
   }
   return { generate, landOf, mainland };
 })();
+if (typeof module !== 'undefined') module.exports = MapGen;

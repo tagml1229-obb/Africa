@@ -1,0 +1,16 @@
+{
+  "name": "africa-conference",
+  "version": "1.0.0",
+  "private": true,
+  "description": "아프리카 회담 보드게임 테스트판 (혼자/멀티)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
